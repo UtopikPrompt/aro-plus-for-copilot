@@ -1,0 +1,50 @@
+# Aro Evolution Authority Contract
+
+**Contract status:** Phase 1 contract-only  
+**Schema version:** `1.0.0`
+
+This contract defines authority boundaries, not runtime behavior or activation.
+No implementation in this document permits live mutation.
+
+## Domain ownership
+
+| Domain | Authority owner | Permitted Phase 1 responsibility | Explicitly prohibited responsibility |
+|---|---|---|---|
+| Routing and dispatch | Aro Management | Resolve policy and dispatch workers | Evolution dispatching workers or changing routing directly |
+| Judge orchestration | Aro Management | Request Preflight and Quality Judge evidence | Evolution invoking or bypassing Judges |
+| Proposal state | Aro Evolution | Prepare versioned proposal records | Proposal records directly changing live state |
+| Approval state | Aro Management | Record and validate human approval | Evolution granting or self-approving activation |
+| Release state | Aro Evolution | Prepare and sign candidate releases | Evolution activating a signed release |
+| Activation and rollback | Aro Management | Validate and perform live activation or restoration | Evolution activating or rolling back live behavior |
+| Memory | Aro Evolution | Own future memory lifecycle | Proposal or routing storage/authorization |
+| MCP credentials and execution | Aro Evolution | Own future broker and scoped credentials | Credentials entering proposal or routing contracts |
+| Fine-tuning candidates | Aro Evolution | Own candidate lineage and evaluation | Candidate self-promotion or live routing mutation |
+| Audit references | Shared contract record | Reference immutable evidence | Storing credentials or raw secret-bearing content |
+
+## Identity invariants
+
+| Field | Rule |
+|---|---|
+| `contractVersion` | Semantic version string, required; forward-incompatible consumers must reject unsupported versions. |
+| `workspaceId` | Stable opaque workspace identifier, required for tenant-scoped records. |
+| `tenantId` | Stable opaque tenant identifier, required for cross-workspace isolation. |
+| `actorId` | Identifier proving the human or system actor, required. |
+| `actorRole` | Named authority role, required for approval and activation records. |
+| `requestId` | Unique identifier for request correlation, required. |
+
+Every proposal, approval, release, memory, knowledge, fine-tuning, MCP, routing,
+and audit record must carry or reference a tenant/workspace boundary. Discovery
+must not imply authorization.
+
+## Separation of duties
+
+1. Evolution may prepare, validate, sign, and reference candidate state.
+2. Management retains routing authority and must validate an activation request.
+3. Human approval and immutable release signatures remain separate from Judge approval.
+4. Judge evidence does not authorize implementation or activation.
+5. Credentials, fine-tuning artifacts, and memory content are excluded from routing
+   and proposal contracts.
+
+Management may not create or approve a proposal and may not apply a proposal.
+Evolution may prepare a proposal but may never grant or record approval.
+
