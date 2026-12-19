@@ -1,6 +1,12 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { readFile } from "node:fs/promises";
+import {
+  createProposalRecord,
+  transitionProposalRecord,
+  validateProposalRecord,
+  PROPOSAL_TRANSITIONS,
+} from "../src/proposalRecords.mjs";
 
 const docs = new URL("../docs/", import.meta.url);
 
@@ -120,4 +126,54 @@ test("failure compatibility contract is fail-safe and supports unavailable Evolu
   assert.match(markdown, /Missing snapshot or checksum/);
   assert.match(markdown, /Evolution failure cannot dispatch workers or activate, promote, or roll back live state/);
   assert.match(markdown, /Unsupported major versions fail closed/);
+});
+
+test("proposal records validate scope, evidence, and governed transitions", () => {
+  const proposal = createProposalRecord({
+    tenantId: "tenant.example",
+    workspaceId: "workspace.alpha",
+    actorId: "evolution-agent-001",
+    requestId: "proposal-request-001",
+    proposalId: "proposal-001",
+    diffRef: "audit://diff/proposal-001",
+    evidenceRefs: ["audit://judge/preflight-001"],
+    risk: "medium",
+    expiresAt: "2026-12-26T17:01:31Z",
+    changes: {
+      source: "audit://source/proposal-001",
+      routing: "audit://routing/proposal-001",
+      skills: "audit://skills/proposal-001",
+      mcp: "audit://change/mcp/proposal-001",
+      memory: "audit://change/memory/proposal-001",
+      configuration: "audit://configuration/proposal-001",
+    },
+  });
+
+  assert.equal(validateProposalRecord(proposal), proposal);
+  assert.equal(proposal.state, "draft");
+  const validated = transitionProposalRecord(proposal, "validated", {
+    reason: "contract validation passed",
+    evidenceRef: "audit://validation/proposal-001",
+  });
+  assert.equal(validated.state, "validated");
+  assert.ok(validated.evidenceRefs.includes("audit://validation/proposal-001"));
+  assert.ok(PROPOSAL_TRANSITIONS.validated.includes("pendingApproval"));
+  assert.throws(
+    () => transitionProposalRecord(proposal, "applied"),
+    /Invalid proposal transition/,
+  );
+  assert.throws(
+    () => createProposalRecord({
+      tenantId: "tenant.example",
+      workspaceId: "workspace.alpha",
+      actorId: "evolution-agent-002",
+      requestId: "proposal-request-002",
+      proposalId: "proposal-002",
+      diffRef: "audit://diff/proposal-002",
+      evidenceRefs: [],
+      risk: "medium",
+      expiresAt: "2026-12-26T17:01:31Z",
+      changes: { memory: "memoryContent" },
+    }),
+  );
 });

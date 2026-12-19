@@ -6,6 +6,15 @@
 These native JSON-shaped records define the roadmap core data model. JSON
 examples are fixtures for contract tests, not live configuration.
 
+## Phase 3 proposal implementation boundary
+
+Proposal records may be created by Evolution only and may describe source,
+routing, skill, MCP, memory, and configuration change references. MCP
+credentials, memory content, secrets, fine-tuning artifacts, and live payloads
+must not be embedded. Proposal state transitions are explicit and do not apply
+or activate a proposal. Supersession references an exact predecessor, and
+expired proposals cannot authorize or activate.
+
 ## Core record types
 
 | Record | Owner | Required identity fields | Terminal or mutable states |
