@@ -29,3 +29,11 @@ Evolution never signs with live key material, activates routing, publishes,
 deploys, or rolls back production state. Management owns activation and
 restoration authority; cryptographic verification remains injectable and
 candidate-only.
+
+**Phase 7 status:** Complete candidate-readiness packaging is present in
+`docs/phase-7-readiness-package.md` and `docs/phase-7-evidence.md`. It combines
+migration/retirement, ownership, provenance, and safe in-memory rollback/
+kill-switch rehearsal without live activation or external effect. Overall
+production activation remains NO-GO. `@SteeveGL` has recorded
+conversation-attributed release-package approval for the candidate Phase 1-7
+scope; live production activation remains separately unauthorized.
