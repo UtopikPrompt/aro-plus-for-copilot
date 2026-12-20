@@ -12,12 +12,14 @@ No implementation in this document permits live mutation.
 |---|---|---|---|
 | Routing and dispatch | Aro Management | Resolve policy and dispatch workers | Evolution dispatching workers or changing routing directly |
 | Judge orchestration | Aro Management | Request Preflight and Quality Judge evidence | Evolution invoking or bypassing Judges |
+| Runtime identity | Aro Management | Authenticate runtime actors and tenant/workspace scope | Evolution asserting Management routing or Judge identity |
 | Proposal state | Aro Evolution | Prepare versioned proposal records | Proposal records directly changing live state |
 | Approval state | Aro Management | Record and validate human approval | Evolution granting or self-approving activation |
 | Release state | Aro Evolution | Prepare and sign candidate releases | Evolution activating a signed release |
 | Activation and rollback | Aro Management | Validate and perform live activation or restoration | Evolution activating or rolling back live behavior |
 | Memory | Aro Evolution | Own future memory lifecycle | Proposal or routing storage/authorization |
 | MCP credentials and execution | Aro Evolution | Own future broker and scoped credentials | Credentials entering proposal or routing contracts |
+| Knowledge exchange | Aro Evolution | Own sanitized, scoped knowledge candidates | Raw source or tenant data entering routing or live memory |
 | Fine-tuning candidates | Aro Evolution | Own candidate lineage and evaluation | Candidate self-promotion or live routing mutation |
 | Audit references | Shared contract record | Reference immutable evidence | Storing credentials or raw secret-bearing content |
 

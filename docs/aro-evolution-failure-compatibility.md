@@ -21,6 +21,7 @@ for authority, privacy, or approval.
 | Missing snapshot or checksum | Reject rollback; preserve baseline | Return invalid snapshot state | None |
 | Judge evidence unavailable | Apply existing fallback; required Judges remain blockers | No bypass | None |
 | MCP or memory unavailable | Use existing route without Evolution capability | Report unavailable capability | None |
+| Knowledge or fine-tuning unavailable | Use existing route without those candidates | Report unavailable capability | None |
 
 ## Compatibility rules
 

@@ -17,6 +17,10 @@ authority.
 | Approval record | Management | Evolution | Confirm or reject exact human scope | None |
 | Release record | Evolution | Management | Present signature and evidence references | None |
 | Activation request | Evolution | Management | Request candidate consideration | None until separately approved and validated |
+| Memory record | Evolution | Management | Reference scoped memory lifecycle evidence | None; credentials and content excluded |
+| Knowledge record | Evolution | Management | Reference sanitized knowledge lifecycle evidence | None; raw source and identifiers excluded |
+| Fine-tuning record | Evolution | Management | Reference isolated candidate and evaluation lineage | None; self-promotion prohibited |
+| MCP credential reference | Evolution | Management | Reference opaque credential scope and allowlists | None; secret values excluded |
 | Snapshot and rollback | Evolution creates; Management validates | Management | Reversible prior live state | Only Management may restore |
 | Audit reference | Shared producer | Both | Link evidence immutably | None |
 

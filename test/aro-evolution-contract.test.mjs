@@ -57,6 +57,8 @@ test("Phase 1 authority contract preserves Management and Evolution domains", as
   assert.match(markdown, /Evolution dispatching workers or changing routing directly/);
   assert.match(markdown, /Activation and rollback \| Aro Management/);
   assert.match(markdown, /Evolution activating or rolling back live behavior/);
+  assert.match(markdown, /Runtime identity \| Aro Management/);
+  assert.match(markdown, /Knowledge exchange \| Aro Evolution/);
   assert.match(markdown, /Credentials, fine-tuning artifacts, and memory content are excluded/);
   assert.match(markdown, /Management may not create or approve a proposal/);
 });
@@ -78,12 +80,16 @@ test("integration contract examples have the required envelope shape", async () 
   assert.equal(examples[1].status, "selected");
   assert.equal(examples[1].fallbackUsed, false);
   assert.equal(examples[1].judgeRequired, true);
+  assert.match(markdown, /\| Memory record \| Evolution \| Management \|/);
+  assert.match(markdown, /\| Knowledge record \| Evolution \| Management \|/);
+  assert.match(markdown, /\| Fine-tuning record \| Evolution \| Management \|/);
+  assert.match(markdown, /\| MCP credential reference \| Evolution \| Management \|/);
 });
 
 test("core contract examples use valid states and tenant boundaries", async () => {
   const markdown = await readDoc("aro-evolution-core-contracts.md");
   const examples = jsonExamples(markdown);
-  assert.equal(examples.length, 4);
+  assert.equal(examples.length, 14);
   for (const record of examples) {
     assertCorrelatedEnvelope(record);
   }
@@ -98,14 +104,41 @@ test("core contract examples use valid states and tenant boundaries", async () =
   assert.equal(examples[1].requestId, "approval-request-001");
   assert.equal(examples[1].actorRole, "release-owner");
 
-  assert.equal(examples[2].state, "signed");
-  assert.equal(examples[2].previousSnapshotId, "snapshot-000");
-  assertCorrelatedEnvelope(examples[2].activationRequest);
-  assert.equal(examples[2].activationRequest.requestId, "activation-001");
-  assert.equal(examples[2].activationRequest.state, "pending");
+  assert.equal(examples[3].state, "signed");
+  assert.equal(examples[3].previousSnapshotId, "snapshot-000");
+  assertCorrelatedEnvelope(examples[3].activationRequest);
+  assert.equal(examples[3].activationRequest.requestId, "activation-001");
+  assert.equal(examples[3].activationRequest.state, "pending");
 
-  assert.equal(examples[3].judgeId, "quality-journal");
-  assert.equal(examples[3].state, "accepted");
+  assert.equal(examples[4].judgeId, "quality-journal");
+  assert.equal(examples[4].state, "accepted");
+
+  const explicitApproval = examples.find((record) => record.approvalId === "approval-phase1-20261220");
+  assert.ok(explicitApproval);
+  assert.equal(explicitApproval.actorId, "@SteeveGL");
+  assert.equal(explicitApproval.actorRole, "human-approver");
+  assert.equal(explicitApproval.state, "approved");
+  assert.equal(explicitApproval.identityProofRef, null);
+  assert.equal(explicitApproval.identityProofStatus, "not-provided");
+  assert.equal(explicitApproval.implementationApproval, true);
+  assert.equal(explicitApproval.activationApproval, false);
+
+  for (const recordName of [
+    "Runtime identity",
+    "Routing outcome",
+    "Rollback record",
+    "Memory",
+    "Knowledge",
+    "Fine-tuning candidate",
+    "MCP credential reference",
+  ]) {
+    assert.match(markdown, new RegExp(`\\| ${recordName} \\|`));
+  }
+
+  assert.equal(examples.find((record) => record.memoryId)?.contentExcluded, true);
+  assert.equal(examples.find((record) => record.knowledgeId)?.rawSourceExcluded, true);
+  assert.equal(examples.find((record) => record.candidateId)?.liveMutation, false);
+  assert.equal(examples.find((record) => record.mcpCredentialId)?.secretValueExcluded, true);
 });
 
 test("proposal and approval transitions enforce authority boundaries", async () => {
