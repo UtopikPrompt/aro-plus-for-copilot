@@ -16,3 +16,9 @@ implemented in contract-only modules. MCP remains default-deny and memory
 remains tenant/workspace scoped with no default persistence. These foundations
 are not activated and do not perform live routing or external network calls.
 The MCP module is lazy-catalog, bounded, and audit-only for network execution.
+
+**Phase 5 status:** Sanitized knowledge exchange and fine-tuning candidate
+foundations are candidate-only. Knowledge is opt-in, redacted, exact-scope,
+withdrawable, and cache-invalidated. Fine-tuning candidates retain passing
+baseline/held-out lineage but cannot execute training, promote, publish, sign,
+deploy, or mutate live routing.

@@ -17,6 +17,7 @@ import {
 } from "../src/workspaceMemory.mjs";
 import {
   createSanitizedKnowledgeExchange,
+  redactSanitizedKnowledgeContent,
 } from "../src/sanitizedKnowledgeExchange.mjs";
 import {
   createFineTuningCandidate,
@@ -51,6 +52,28 @@ function assertCorrelatedEnvelope(record) {
   assert.ok(record.actorRole.length > 0);
   assert.equal(typeof record.requestId, "string");
   assert.ok(record.requestId.length > 0);
+}
+
+function phase5KnowledgeEnvelope(requestId = "knowledge-request") {
+  return {
+    tenantId: "tenant-a",
+    workspaceId: "workspace-a",
+    actorId: "evolution-knowledge-001",
+    actorRole: "evolution-knowledge",
+    requestId,
+  };
+}
+
+function phase5FineTuningEnvelope(requestId = "fine-tuning-request") {
+  return {
+    tenantId: "tenant-a",
+    workspaceId: "workspace-a",
+    actorId: "evolution-training-001",
+    actorRole: "evolution-fine-tuning",
+    requestId,
+    baselinePassed: true,
+    heldOutPassed: true,
+  };
 }
 
 test("Phase 1 authority contract preserves Management and Evolution domains", async () => {
@@ -709,8 +732,10 @@ test("Phase 5 sanitized knowledge exchange requires opt-in, scope, and withdrawa
     optIn: true,
     scope: { tenantId: "tenant-a", workspaceId: "workspace-a" },
     tenantAllowlist: ["tenant-a"],
+    tenantAllowlistRef: "audit://knowledge/allowlist-001",
   });
   const contributed = exchange.contribute({
+    ...phase5KnowledgeEnvelope("knowledge-request-001"),
     tenantId: "tenant-a",
     workspaceId: "workspace-a",
     recordId: "knowledge-001",
@@ -722,22 +747,24 @@ test("Phase 5 sanitized knowledge exchange requires opt-in, scope, and withdrawa
   });
   assert.equal(contributed.withdrawn, false);
   assert.equal(
-    exchange.retrieve("knowledge-001", {
-      tenantId: "tenant-a",
-      workspaceId: "workspace-a",
-    }).recordId,
+    exchange.retrieve("knowledge-001", phase5KnowledgeEnvelope("knowledge-retrieve-001")).recordId,
     "knowledge-001",
   );
-  assert.equal(exchange.withdraw("knowledge-001", "audit://knowledge/source-001"), true);
   assert.equal(
-    exchange.retrieve("knowledge-001", {
-      tenantId: "tenant-a",
-      workspaceId: "workspace-a",
-    }),
+    exchange.withdraw(
+      "knowledge-001",
+      "audit://knowledge/source-001",
+      phase5KnowledgeEnvelope("knowledge-withdraw-001"),
+    ),
+    true,
+  );
+  assert.equal(
+    exchange.retrieve("knowledge-001", phase5KnowledgeEnvelope("knowledge-retrieve-after-withdraw")),
     null,
   );
   assert.throws(
     () => exchange.contribute({
+      ...phase5KnowledgeEnvelope("knowledge-request-secret"),
       tenantId: "tenant-a",
       workspaceId: "workspace-a",
       recordId: "knowledge-002",
@@ -751,6 +778,7 @@ test("Phase 5 sanitized knowledge exchange requires opt-in, scope, and withdrawa
   );
   assert.throws(
     () => exchange.contribute({
+      ...phase5KnowledgeEnvelope("knowledge-request-cross-scope"),
       tenantId: "tenant-b",
       workspaceId: "workspace-b",
       recordId: "knowledge-003",
@@ -770,6 +798,7 @@ test("Phase 5 sanitized knowledge exchange requires opt-in, scope, and withdrawa
   ]) {
     assert.throws(
       () => exchange.contribute({
+        ...phase5KnowledgeEnvelope(`knowledge-request-operational-${prohibited}`),
         tenantId: "tenant-a",
         workspaceId: "workspace-a",
         recordId: `knowledge-${prohibited}`,
@@ -782,6 +811,54 @@ test("Phase 5 sanitized knowledge exchange requires opt-in, scope, and withdrawa
       /operational content/,
     );
   }
+  const redacted = redactSanitizedKnowledgeContent(
+    "Contact jane@example.com or 555-123-4567, SSN 123-45-6789, token=abc123.",
+  );
+  assert.doesNotMatch(redacted, /jane@example\.com|555-123-4567|123-45-6789|abc123/);
+  assert.match(redacted, /\[REDACTED/);
+  assert.equal(
+    exchange.contribute({
+      ...phase5KnowledgeEnvelope("knowledge-request-token"),
+      tenantId: "tenant-a",
+      workspaceId: "workspace-a",
+      recordId: "knowledge-token",
+      sourceRef: "audit://knowledge/source-token",
+      provenanceRef: "audit://knowledge/provenance-token",
+      classification: "sanitized",
+      contentRef: "audit://knowledge/content-token",
+      content: "token=abc123",
+    }).redacted,
+    true,
+  );
+  assert.throws(
+    () => exchange.contribute({
+      ...phase5KnowledgeEnvelope("knowledge-request-duplicate"),
+      tenantId: "tenant-a",
+      workspaceId: "workspace-a",
+      recordId: "knowledge-001",
+      sourceRef: "audit://knowledge/source-duplicate",
+      provenanceRef: "audit://knowledge/provenance-duplicate",
+      classification: "sanitized",
+      contentRef: "audit://knowledge/content-duplicate",
+      content: "Safe duplicate attempt.",
+    }),
+    /duplicate|immutable lineage/,
+  );
+  assert.throws(
+    () => exchange.contribute({
+      ...phase5KnowledgeEnvelope("knowledge-request-strict"),
+      tenantId: "tenant-a",
+      workspaceId: "workspace-a",
+      recordId: "knowledge-strict",
+      sourceRef: "audit://knowledge/source-strict",
+      provenanceRef: "audit://knowledge/provenance-strict",
+      classification: "sanitized",
+      contentRef: "audit://knowledge/content-strict",
+      content: "Strict summary.",
+      training: true,
+    }),
+    /unsupported field|training|publish/,
+  );
 });
 
 test("Phase 5 withdrawal derives source and removes sibling records", () => {
@@ -789,9 +866,11 @@ test("Phase 5 withdrawal derives source and removes sibling records", () => {
     optIn: true,
     scope: { tenantId: "tenant-a", workspaceId: "workspace-a" },
     tenantAllowlist: ["tenant-a"],
+    tenantAllowlistRef: "audit://knowledge/allowlist-withdrawal",
   });
   for (const recordId of ["knowledge-a", "knowledge-b"]) {
     exchange.contribute({
+      ...phase5KnowledgeEnvelope(`knowledge-request-${recordId}`),
       tenantId: "tenant-a",
       workspaceId: "workspace-a",
       recordId,
@@ -802,15 +881,39 @@ test("Phase 5 withdrawal derives source and removes sibling records", () => {
       content: "Safe summary.",
     });
   }
-  assert.equal(exchange.withdraw("knowledge-a"), true);
-  assert.equal(exchange.retrieve("knowledge-a", {
+  exchange.contribute({
+    ...phase5KnowledgeEnvelope("knowledge-request-cross-source"),
     tenantId: "tenant-a",
     workspaceId: "workspace-a",
-  }), null);
-  assert.equal(exchange.retrieve("knowledge-b", {
-    tenantId: "tenant-a",
-    workspaceId: "workspace-a",
-  }), null);
+    recordId: "knowledge-c",
+    sourceRef: "audit://knowledge/source-b",
+    provenanceRef: "audit://knowledge/provenance-c",
+    classification: "sanitized",
+    contentRef: "audit://knowledge/content-c",
+    content: "Different source summary.",
+  });
+  assert.equal(exchange.retrieve("knowledge-a", phase5KnowledgeEnvelope("knowledge-cache-a")).recordId, "knowledge-a");
+  assert.equal(exchange.retrieve("knowledge-b", phase5KnowledgeEnvelope("knowledge-cache-b")).recordId, "knowledge-b");
+  assert.equal(
+    exchange.withdraw(
+      "knowledge-a",
+      "audit://knowledge/source-a",
+      phase5KnowledgeEnvelope("knowledge-withdraw-siblings"),
+    ),
+    true,
+  );
+  assert.equal(
+    exchange.retrieve("knowledge-a", phase5KnowledgeEnvelope("knowledge-retrieve-a")),
+    null,
+  );
+  assert.equal(
+    exchange.retrieve("knowledge-b", phase5KnowledgeEnvelope("knowledge-retrieve-b")),
+    null,
+  );
+  assert.equal(
+    exchange.retrieve("knowledge-c", phase5KnowledgeEnvelope("knowledge-retrieve-c")).recordId,
+    "knowledge-c",
+  );
 });
 
 test("Phase 5 source abstention withdraws matching knowledge records", () => {
@@ -818,8 +921,10 @@ test("Phase 5 source abstention withdraws matching knowledge records", () => {
     optIn: true,
     scope: { tenantId: "tenant-a", workspaceId: "workspace-a" },
     tenantAllowlist: ["tenant-a"],
+    tenantAllowlistRef: "audit://knowledge/allowlist-abstain",
   });
   exchange.contribute({
+    ...phase5KnowledgeEnvelope("knowledge-request-abstain-a"),
     tenantId: "tenant-a",
     workspaceId: "workspace-a",
     recordId: "knowledge-a",
@@ -830,6 +935,7 @@ test("Phase 5 source abstention withdraws matching knowledge records", () => {
     content: "Safe summary.",
   });
   exchange.contribute({
+    ...phase5KnowledgeEnvelope("knowledge-request-abstain-b"),
     tenantId: "tenant-a",
     workspaceId: "workspace-a",
     recordId: "knowledge-b",
@@ -839,20 +945,28 @@ test("Phase 5 source abstention withdraws matching knowledge records", () => {
     contentRef: "audit://knowledge/content-b",
     content: "Another safe summary.",
   });
-  assert.equal(exchange.abstainSource("audit://knowledge/source-a"), true);
-  assert.equal(exchange.retrieve("knowledge-a", {
-    tenantId: "tenant-a",
-    workspaceId: "workspace-a",
-  }), null);
-  assert.equal(exchange.retrieve("knowledge-b", {
-    tenantId: "tenant-a",
-    workspaceId: "workspace-a",
-  }), null);
+  assert.equal(
+    exchange.abstainSource(
+      "audit://knowledge/source-a",
+      phase5KnowledgeEnvelope("knowledge-abstain-request"),
+    ),
+    true,
+  );
+  assert.equal(
+    exchange.retrieve("knowledge-a", phase5KnowledgeEnvelope("knowledge-retrieve-abstain-a")),
+    null,
+  );
+  assert.equal(
+    exchange.retrieve("knowledge-b", phase5KnowledgeEnvelope("knowledge-retrieve-abstain-b")),
+    null,
+  );
 });
 
 test("Phase 5 foundations documentation states candidate-only exclusions", async () => {
   const markdown = await readDoc("aro-evolution-phase5-foundations.md");
   assert.match(markdown, /Candidate-only; no promotion, execution, or activation/);
+  assert.match(markdown, /PII and identifier-bearing/);
+  assert.match(markdown, /explicit baseline and held-out pass results/);
   assert.match(markdown, /execute fine-tuning/);
   assert.match(markdown, /promote or sign a candidate/);
   assert.match(markdown, /mutate live routing/);
@@ -861,6 +975,7 @@ test("Phase 5 foundations documentation states candidate-only exclusions", async
 
 test("Phase 5 fine-tuning candidates remain inactive and isolated", () => {
   const candidate = createFineTuningCandidate({
+    ...phase5FineTuningEnvelope("fine-tuning-request-001"),
     candidateId: "candidate-001",
     tenantId: "tenant-a",
     workspaceId: "workspace-a",
@@ -889,6 +1004,7 @@ test("Phase 5 fine-tuning candidates remain inactive and isolated", () => {
 
   assert.throws(
     () => createFineTuningCandidate({
+      ...phase5FineTuningEnvelope("fine-tuning-request-002"),
       candidateId: "candidate-002",
       tenantId: "tenant-a",
       workspaceId: "workspace-a",
@@ -905,6 +1021,26 @@ test("Phase 5 fine-tuning candidates remain inactive and isolated", () => {
   );
   assert.throws(
     () => createFineTuningCandidate({
+      ...phase5FineTuningEnvelope("fine-tuning-request-failed-held-out"),
+      candidateId: "candidate-failed-held-out",
+      tenantId: "tenant-a",
+      workspaceId: "workspace-a",
+      datasetManifestRef: "audit://dataset/manifest-failed-held-out",
+      datasetChecksum: "f".repeat(64),
+      consentRef: "audit://dataset/consent-failed-held-out",
+      baselineRef: "audit://evaluation/baseline-failed-held-out",
+      heldOutRef: "audit://evaluation/held-out-failed-held-out",
+      baselinePassed: true,
+      heldOutPassed: false,
+      isolated: true,
+      callerScope: { tenantId: "tenant-a", workspaceId: "workspace-a" },
+      tenantAllowlist: ["tenant-a"],
+    }),
+    /passing baseline and held-out/,
+  );
+  assert.throws(
+    () => createFineTuningCandidate({
+      ...phase5FineTuningEnvelope("fine-tuning-request-003"),
       candidateId: "candidate-003",
       tenantId: "tenant-a",
       workspaceId: "workspace-a",
@@ -921,6 +1057,7 @@ test("Phase 5 fine-tuning candidates remain inactive and isolated", () => {
   );
   assert.throws(
     () => createFineTuningCandidate({
+      ...phase5FineTuningEnvelope("fine-tuning-request-004"),
       candidateId: "candidate-004",
       tenantId: "tenant-a",
       workspaceId: "workspace-a",
@@ -937,6 +1074,7 @@ test("Phase 5 fine-tuning candidates remain inactive and isolated", () => {
   );
   assert.throws(
     () => createFineTuningCandidate({
+      ...phase5FineTuningEnvelope("fine-tuning-request-005"),
       candidateId: "candidate-005",
       tenantId: "tenant-a",
       workspaceId: "workspace-a",
@@ -951,7 +1089,7 @@ test("Phase 5 fine-tuning candidates remain inactive and isolated", () => {
       approvedPromotion: false,
       promotion: "prohibited",
     }),
-    /promotion or activation intent/,
+    /unsupported field|promotion|activation/,
   );
   for (const prohibitedIntent of [
     ["training", "training"],
@@ -962,6 +1100,7 @@ test("Phase 5 fine-tuning candidates remain inactive and isolated", () => {
     const [label, field] = prohibitedIntent;
     assert.throws(
       () => createFineTuningCandidate({
+        ...phase5FineTuningEnvelope(`fine-tuning-request-${label}`),
         candidateId: `candidate-${label}`,
         tenantId: "tenant-a",
         workspaceId: "workspace-a",
@@ -975,7 +1114,44 @@ test("Phase 5 fine-tuning candidates remain inactive and isolated", () => {
         tenantAllowlist: ["tenant-a"],
         [field]: true,
       }),
-      /promotion or activation intent/,
+      /unsupported field|promotion|activation/,
     );
   }
+  for (const extraField of ["training", "publish"]) {
+    assert.throws(
+      () => createFineTuningCandidate({
+        ...phase5FineTuningEnvelope(`fine-tuning-request-${extraField}`),
+        candidateId: `candidate-${extraField}`,
+        tenantId: "tenant-a",
+        workspaceId: "workspace-a",
+        datasetManifestRef: "audit://dataset/manifest-strict",
+        datasetChecksum: "e".repeat(64),
+        consentRef: "audit://dataset/consent-strict",
+        baselineRef: "audit://evaluation/baseline-strict",
+        heldOutRef: "audit://evaluation/held-out-strict",
+        isolated: true,
+        callerScope: { tenantId: "tenant-a", workspaceId: "workspace-a" },
+        tenantAllowlist: ["tenant-a"],
+        [extraField]: false,
+      }),
+      /unsupported field|training|publish/,
+    );
+  }
+  assert.throws(
+    () => createFineTuningCandidate({
+      ...phase5FineTuningEnvelope("fine-tuning-request-empty-evidence"),
+      candidateId: "candidate-empty-evidence",
+      tenantId: "tenant-a",
+      workspaceId: "workspace-a",
+      datasetManifestRef: "",
+      datasetChecksum: "e".repeat(64),
+      consentRef: "audit://dataset/consent-empty",
+      baselineRef: "audit://evaluation/baseline-empty",
+      heldOutRef: "audit://evaluation/held-out-empty",
+      isolated: true,
+      callerScope: { tenantId: "tenant-a", workspaceId: "workspace-a" },
+      tenantAllowlist: ["tenant-a"],
+    }),
+    /datasetManifestRef|audit reference/,
+  );
 });
