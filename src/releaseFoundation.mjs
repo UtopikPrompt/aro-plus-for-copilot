@@ -82,6 +82,48 @@ function copyRecord(value) {
   return JSON.parse(JSON.stringify(value));
 }
 
+function exactFields(value, fields, label) {
+  if (!isRecord(value)) throw new TypeError(`${label} must be a record`);
+  const expected = new Set(fields);
+  const unknown = Object.keys(value).find((field) => !expected.has(field));
+  if (unknown) throw new TypeError(`${label} contains unknown field: ${unknown}`);
+  for (const field of fields) {
+    if (!Object.hasOwn(value, field)) throw new TypeError(`${label}.${field} is required`);
+  }
+}
+
+function finiteNumber(value, field, { min = 0, max = Number.POSITIVE_INFINITY } = {}) {
+  if (typeof value !== "number" || !Number.isFinite(value) || value < min || value > max) {
+    throw new TypeError(`${field} must be a finite number between ${min} and ${max}`);
+  }
+  return value;
+}
+
+function checksum(value, field) {
+  if (!sha256(value)) throw new TypeError(`${field} must be a SHA-256 digest`);
+  return value.toLowerCase();
+}
+
+function rejectSecrets(value, field = "record") {
+  if (Array.isArray(value)) {
+    value.forEach((entry) => rejectSecrets(entry, field));
+    return;
+  }
+  if (!isRecord(value)) {
+    if (typeof value === "string"
+        && /-----BEGIN|Bearer\s+[A-Za-z0-9._~-]+|(?:password|credential|api[_-]?key|token)\s*[:=]/i.test(value)) {
+      throw new TypeError(`${field} contains secret-bearing content`);
+    }
+    return;
+  }
+  for (const [key, entry] of Object.entries(value)) {
+    if (/password|credential|private.?key|api.?key|access.?token|auth.?token|secret/i.test(key)) {
+      throw new TypeError(`${field} contains a prohibited secret field`);
+    }
+    rejectSecrets(entry, `${field}.${key}`);
+  }
+}
+
 function scope(input, role = "evolution-producer") {
   if (!isRecord(input)) throw new TypeError("Release foundation input is required");
   assertCanonicalScope(input, "Release foundation", { requestIdentity: true });
@@ -425,74 +467,292 @@ export function createSnapshotLineage(input = {}) {
   return freezeDeep(snapshot);
 }
 
-export function createCanaryCohort(input = {}) {
+const POLICY_FIELDS = [
+  "contractVersion", "tenantId", "workspaceId", "environmentId", "actorId",
+  "actorRole", "requestId", "policyRef", "thresholds", "recordType",
+  "policyChecksum", "liveMutation", "promotionRequested", "selfPromotion",
+];
+const POLICY_THRESHOLD_FIELDS = [
+  "minSampleCount", "maxErrorDelta", "maxErrorRate", "minPassDelta",
+  "minPassRate", "maxLatencyMs", "maxDrift",
+];
+const SCOPE_INPUT_FIELDS = [
+  "tenantId", "workspaceId", "environmentId", "actorId", "actorRole", "requestId",
+];
+
+function assertThresholds(input) {
+  exactFields(input, POLICY_THRESHOLD_FIELDS, "thresholds");
+  const thresholds = {
+    minSampleCount: finiteNumber(input.minSampleCount, "thresholds.minSampleCount"),
+    maxErrorDelta: finiteNumber(input.maxErrorDelta, "thresholds.maxErrorDelta", { max: 1 }),
+    maxErrorRate: finiteNumber(input.maxErrorRate, "thresholds.maxErrorRate", { max: 1 }),
+    minPassDelta: finiteNumber(input.minPassDelta, "thresholds.minPassDelta", { max: 1 }),
+    minPassRate: finiteNumber(input.minPassRate, "thresholds.minPassRate", { max: 1 }),
+    maxLatencyMs: finiteNumber(input.maxLatencyMs, "thresholds.maxLatencyMs"),
+    maxDrift: finiteNumber(input.maxDrift, "thresholds.maxDrift"),
+  };
+  if (!Number.isSafeInteger(thresholds.minSampleCount)) {
+    throw new TypeError("thresholds.minSampleCount must be a safe integer");
+  }
+  return thresholds;
+}
+
+export function createReleaseSafetyPolicy(input = {}) {
+  exactFields(input, [...SCOPE_INPUT_FIELDS, "policyRef", "thresholds"], "Release safety policy");
+  rejectSecrets(input, "Release safety policy");
+  const record = {
+    contractVersion: RELEASE_CONTRACT_VERSION,
+    ...scope(input),
+    recordType: "release_safety_policy",
+    policyRef: auditRef(input.policyRef, "policyRef"),
+    thresholds: assertThresholds(input.thresholds),
+    liveMutation: false,
+    promotionRequested: false,
+    selfPromotion: false,
+  };
+  record.policyChecksum = digest(record);
+  return freezeDeep(record);
+}
+
+function assertPolicy(policy) {
+  exactFields(policy, POLICY_FIELDS, "Release safety policy");
+  scope(policy);
+  if (policy.recordType !== "release_safety_policy"
+      || policy.liveMutation !== false
+      || policy.promotionRequested !== false
+      || policy.selfPromotion !== false
+      || policy.contractVersion !== RELEASE_CONTRACT_VERSION) {
+    throw new TypeError("Invalid release safety policy evidence");
+  }
+  const record = {
+    contractVersion: policy.contractVersion,
+    tenantId: policy.tenantId,
+    workspaceId: policy.workspaceId,
+    environmentId: policy.environmentId,
+    actorId: policy.actorId,
+    actorRole: policy.actorRole,
+    requestId: policy.requestId,
+    recordType: policy.recordType,
+    policyRef: auditRef(policy.policyRef, "policy.policyRef"),
+    thresholds: assertThresholds(policy.thresholds),
+    liveMutation: policy.liveMutation,
+    promotionRequested: policy.promotionRequested,
+    selfPromotion: policy.selfPromotion,
+  };
+  if (checksum(policy.policyChecksum, "policy.policyChecksum") !== digest(record)) {
+    throw new TypeError("Release safety policy checksum mismatch");
+  }
+  return policy;
+}
+
+const OBSERVED_FIELDS = ["sampleCount", "errorRate", "passRate", "latencyMs", "driftScore"];
+const GATE_FIELDS = [
+  "minSampleCount", "maxErrorDelta", "maxErrorRate", "minPassDelta",
+  "minPassRate", "maxLatency", "maxDrift",
+];
+
+function observedMetrics(input, field, { sampleRequired = true } = {}) {
+  exactFields(input, OBSERVED_FIELDS, field);
+  const sampleCount = finiteNumber(input.sampleCount, `${field}.sampleCount`);
+  if (sampleRequired && (!Number.isSafeInteger(sampleCount) || sampleCount === 0)) {
+    throw new TypeError(`${field}.sampleCount must be a positive safe integer`);
+  }
+  return {
+    sampleCount,
+    errorRate: finiteNumber(input.errorRate, `${field}.errorRate`, { max: 1 }),
+    passRate: finiteNumber(input.passRate, `${field}.passRate`, { max: 1 }),
+    latencyMs: finiteNumber(input.latencyMs, `${field}.latencyMs`),
+    driftScore: finiteNumber(input.driftScore, `${field}.driftScore`),
+  };
+}
+
+function assessment(observed, baseline, thresholds) {
+  return {
+    minSampleCount: observed.sampleCount >= thresholds.minSampleCount,
+    maxErrorDelta: observed.errorRate - baseline.errorRate <= thresholds.maxErrorDelta,
+    maxErrorRate: observed.errorRate <= thresholds.maxErrorRate,
+    minPassDelta: observed.passRate - baseline.passRate >= thresholds.minPassDelta,
+    minPassRate: observed.passRate >= thresholds.minPassRate,
+    maxLatency: observed.latencyMs <= thresholds.maxLatencyMs,
+    maxDrift: observed.driftScore <= thresholds.maxDrift,
+  };
+}
+
+function commonEvidenceScope(envelope, releaseId, resourceId) {
+  return {
+    contractVersion: RELEASE_CONTRACT_VERSION,
+    ...envelope,
+    releaseId: text(releaseId, "releaseId"),
+    resourceId: text(resourceId, "resourceId"),
+  };
+}
+
+export function createTelemetryRecord(input = {}) {
+  exactFields(input, [
+    ...SCOPE_INPUT_FIELDS, "releaseId", "resourceId", "window", "observed", "baseline",
+    "sourceRef", "sourceChecksum", "evidenceRef", "evidenceChecksum",
+    "baselineRef", "baselineChecksum", "policy",
+  ], "Telemetry");
+  rejectSecrets(input, "Telemetry");
   const envelope = scope(input);
+  const policy = assertPolicy(input.policy);
+  for (const field of ["tenantId", "workspaceId", "environmentId"]) {
+    if (policy[field] !== envelope[field]) throw new TypeError("Telemetry policy scope mismatch");
+  }
+  exactFields(input.window, ["startedAt", "endedAt"], "window");
+  text(input.window.startedAt, "window.startedAt");
+  text(input.window.endedAt, "window.endedAt");
+  const observed = observedMetrics(input.observed, "observed");
+  const baseline = observedMetrics(input.baseline, "baseline");
+  const gateResults = assessment(observed, baseline, policy.thresholds);
+  const record = {
+    ...commonEvidenceScope(envelope, input.releaseId, input.resourceId),
+    recordType: "telemetry",
+    window: { ...input.window },
+    observed,
+    sourceRef: auditRef(input.sourceRef, "sourceRef"),
+    sourceChecksum: checksum(input.sourceChecksum, "sourceChecksum"),
+    evidenceRef: auditRef(input.evidenceRef, "evidenceRef"),
+    evidenceChecksum: checksum(input.evidenceChecksum, "evidenceChecksum"),
+    baselineRef: auditRef(input.baselineRef, "baselineRef"),
+    baselineChecksum: checksum(input.baselineChecksum, "baselineChecksum"),
+    policyRef: policy.policyRef,
+    policyChecksum: policy.policyChecksum,
+    assessment: {
+      decision: Object.values(gateResults).every(Boolean) ? "eligible" : "ineligible",
+      gateResults,
+    },
+    promotionRequested: false,
+    selfPromotion: false,
+    liveMutation: false,
+  };
+  record.recordChecksum = digest(record);
+  return freezeDeep(record);
+}
+
+export function createDriftRecord(input = {}) {
+  exactFields(input, [
+    ...SCOPE_INPUT_FIELDS, "releaseId", "resourceId", "baselineRef",
+    "baselineChecksum", "candidateRef", "candidateChecksum", "score", "policy",
+  ], "Drift");
+  rejectSecrets(input, "Drift");
+  const envelope = scope(input);
+  const policy = assertPolicy(input.policy);
+  for (const field of ["tenantId", "workspaceId", "environmentId"]) {
+    if (policy[field] !== envelope[field]) throw new TypeError("Drift policy scope mismatch");
+  }
+  const score = finiteNumber(input.score, "score");
+  const record = {
+    ...commonEvidenceScope(envelope, input.releaseId, input.resourceId),
+    recordType: "drift",
+    baselineRef: auditRef(input.baselineRef, "baselineRef"),
+    baselineChecksum: checksum(input.baselineChecksum, "baselineChecksum"),
+    candidateRef: auditRef(input.candidateRef, "candidateRef"),
+    candidateChecksum: checksum(input.candidateChecksum, "candidateChecksum"),
+    score,
+    threshold: policy.thresholds.maxDrift,
+    policyRef: policy.policyRef,
+    policyChecksum: policy.policyChecksum,
+    assessment: score <= policy.thresholds.maxDrift ? "within_threshold" : "drift",
+    promotionRequested: false,
+    selfPromotion: false,
+    liveMutation: false,
+  };
+  record.recordChecksum = digest(record);
+  return freezeDeep(record);
+}
+
+export function createRevalidationSchedule(input = {}) {
+  exactFields(input, [
+    ...SCOPE_INPUT_FIELDS, "releaseId", "resourceId", "scheduleRef", "decisionRef",
+    "decision", "automatic", "policy",
+  ], "Revalidation");
+  rejectSecrets(input, "Revalidation");
+  const policy = assertPolicy(input.policy);
+  for (const field of ["tenantId", "workspaceId", "environmentId"]) {
+    if (policy[field] !== input[field]) throw new TypeError("Revalidation policy scope mismatch");
+  }
+  if (input.automatic !== false) throw new TypeError("Automatic revalidation is prohibited");
+  if (input.decision !== "revalidation_required") {
+    throw new TypeError("Revalidation decision must be revalidation_required");
+  }
+  const record = {
+    ...commonEvidenceScope(scope(input), input.releaseId, input.resourceId),
+    recordType: "revalidation",
+    scheduleRef: auditRef(input.scheduleRef, "scheduleRef"),
+    decisionRef: auditRef(input.decisionRef, "decisionRef"),
+    decision: "revalidation_required",
+    policyRef: policy.policyRef,
+    policyChecksum: policy.policyChecksum,
+    intervalDays: REVALIDATION_DAYS,
+    automatic: false,
+    promotionRequested: false,
+    selfPromotion: false,
+    liveMutation: false,
+  };
+  record.recordChecksum = digest(record);
+  return freezeDeep(record);
+}
+
+export function createCanaryCohort(input = {}) {
+  exactFields(input, [
+    ...SCOPE_INPUT_FIELDS, "releaseId", "selection", "durationHours",
+    "baselineRef", "evidenceRef", "gateResults", "policy",
+  ], "Canary evidence");
+  rejectSecrets(input, "Canary evidence");
+  const envelope = scope(input);
+  const policy = assertPolicy(input.policy);
+  for (const field of ["tenantId", "workspaceId", "environmentId"]) {
+    if (policy[field] !== envelope[field]) throw new TypeError("Canary policy scope mismatch");
+  }
   if (!["100", "10-percent"].includes(input.selection)) {
     throw new TypeError("Cohort selection must be 100 or 10-percent");
   }
-  return freezeDeep({
+  if (input.durationHours !== undefined && input.durationHours !== CANARY_DURATION_HOURS) {
+    throw new TypeError(`Canary durationHours must be ${CANARY_DURATION_HOURS}`);
+  }
+  exactFields(input.gateResults, GATE_FIELDS, "Canary gateResults");
+  if (!Object.values(input.gateResults).every((passed) => passed === true)) {
+    throw new TypeError("Canary expansion evidence requires all gates to pass");
+  }
+  const record = {
     contractVersion: RELEASE_CONTRACT_VERSION,
     ...envelope,
+    recordType: "canary_evidence",
     releaseId: text(input.releaseId, "releaseId"),
     selection: input.selection,
     durationHours: CANARY_DURATION_HOURS,
     manualExpansion: true,
+    automaticExpansion: false,
+    baselineRef: auditRef(input.baselineRef, "baselineRef"),
+    evidenceRef: auditRef(input.evidenceRef, "evidenceRef"),
+    policyRef: policy.policyRef,
+    policyChecksum: policy.policyChecksum,
+    gateResults: { ...input.gateResults },
+    decision: "expansion_evidence_eligible",
+    activationRequested: false,
+    promotionRequested: false,
+    selfPromotion: false,
     automaticPromotion: false,
-    state: "candidate",
     liveMutation: false,
-  });
-}
-
-function observation(input, type) {
-  return freezeDeep({
-    contractVersion: RELEASE_CONTRACT_VERSION,
-    ...scope(input),
-    recordType: type,
-    releaseId: text(input.releaseId, "releaseId"),
-    resourceId: text(input.resourceId, "resourceId"),
-    observedAt: text(input.observedAt, "observedAt"),
-    liveMutation: false,
-  });
-}
-
-export function createTelemetryRecord(input = {}) {
-  const allowedMetrics = new Set([
-    "latencyMs", "durationMs", "passRate", "errorRate", "driftScore",
-    "passedChecks", "failedChecks", "sampleCount", "candidateCount",
-  ]);
-  if (!isRecord(input.metrics) || Object.keys(input.metrics).length === 0
-      || !Object.entries(input.metrics).every(([name, value]) =>
-        allowedMetrics.has(name)
-        && (typeof value === "boolean" || typeof value === "number" && Number.isFinite(value)))) {
-    throw new TypeError("Telemetry metrics must contain at least one observation");
-  }
-  return freezeDeep({ ...observation(input, "telemetry"), metrics: { ...input.metrics } });
-}
-
-export function createDriftRecord(input = {}) {
-  if (!["none", "within_threshold", "drift"].includes(input.state)) {
-    throw new TypeError("Unsupported drift state");
-  }
-  return freezeDeep({ ...observation(input, "drift"), state: input.state });
-}
-
-export function createRevalidationSchedule(input = {}) {
-  if (input.automatic !== false) throw new TypeError("Automatic revalidation is prohibited");
-  return freezeDeep({
-    contractVersion: RELEASE_CONTRACT_VERSION,
-    ...scope(input),
-    releaseId: text(input.releaseId, "releaseId"),
-    resourceId: text(input.resourceId, "resourceId"),
-    scheduleRef: auditRef(input.scheduleRef, "scheduleRef"),
-    intervalDays: REVALIDATION_DAYS,
-    automatic: false,
-    state: "scheduled",
-    liveMutation: false,
-  });
+  };
+  record.recordChecksum = digest(record);
+  return freezeDeep(record);
 }
 
 export function createKillSwitchState(input = {}) {
+  const signature = copyRecord(input.signature);
+  const payload = { ...input, signature: undefined };
+  delete payload.signature;
+  exactFields(payload, [
+    ...SCOPE_INPUT_FIELDS, "activated", "revision", "issuedAt", "maxAgeSeconds", "policy",
+  ], "Kill-switch evidence");
+  rejectSecrets(input, "Kill-switch evidence");
   const envelope = scope(input, "safety-operator");
+  const policy = assertPolicy(input.policy);
+  for (const field of ["tenantId", "workspaceId", "environmentId"]) {
+    if (policy[field] !== envelope[field]) throw new TypeError("Kill-switch policy scope mismatch");
+  }
   if (typeof input.activated !== "boolean") {
     throw new TypeError("Kill-switch activation must be an explicit boolean");
   }
@@ -500,23 +760,36 @@ export function createKillSwitchState(input = {}) {
     throw new TypeError("Kill-switch revision must be a non-negative safe integer");
   }
   text(input.issuedAt, "issuedAt");
+  if (input.maxAgeSeconds !== KILL_SWITCH_MAX_AGE_SECONDS) {
+    throw new TypeError(`Kill-switch maxAgeSeconds must be ${KILL_SWITCH_MAX_AGE_SECONDS}`);
+  }
   const state = {
     contractVersion: RELEASE_CONTRACT_VERSION,
     ...envelope,
+    recordType: "kill_switch_candidate_evidence",
     authority: "Safety Operator",
     activated: input.activated,
     stops: [...KILL_SWITCH_PATHS],
     revision: input.revision,
     issuedAt: input.issuedAt,
+    maxAgeSeconds: KILL_SWITCH_MAX_AGE_SECONDS,
+    policyRef: policy.policyRef,
+    policyChecksum: policy.policyChecksum,
+    verificationAuthority: null,
+    promotionRequested: false,
+    selfPromotion: false,
     liveMutation: false,
   };
-  const signature = copyRecord(input.signature);
   if (!isRecord(signature) || signature.owner !== "Safety Operator"
       || signature.backend !== "safety-operator-signature-verifier"
       || signature.state !== "signed" || signature.signedAt !== state.issuedAt
       || signature.payloadDigest !== digest(state)) {
     throw new TypeError("Kill-switch state requires a signature binding exact state and issuance time");
   }
+  exactFields(signature, [
+    "owner", "backend", "state", "algorithm", "keyId", "signatureRef",
+    "value", "payloadDigest", "signedAt",
+  ], "Kill-switch signature");
   text(signature.algorithm, "signature.algorithm");
   text(signature.keyId, "signature.keyId");
   text(signature.value, "signature.value");
@@ -525,12 +798,20 @@ export function createKillSwitchState(input = {}) {
 }
 
 export function transitionKillSwitchState(state, activated, actorContext) {
-  if (!state || state.authority !== "Safety Operator" ||
-      state.actorRole !== "safety-operator") {
+  if (!state || state.authority !== "Safety Operator"
+      || state.recordType !== "kill_switch_candidate_evidence"
+      || state.actorRole !== "safety-operator"
+      || state.maxAgeSeconds !== KILL_SWITCH_MAX_AGE_SECONDS
+      || !auditRef(state.policyRef, "state.policyRef")
+      || !checksum(state.policyChecksum, "state.policyChecksum")
+      || state.verificationAuthority !== null
+      || state.promotionRequested !== false
+      || state.selfPromotion !== false) {
     throw new TypeError("Invalid kill-switch state");
   }
   const actor = scope(actorContext, "safety-operator");
-  if (actor.tenantId !== state.tenantId || actor.workspaceId !== state.workspaceId) {
+  if (actor.tenantId !== state.tenantId || actor.workspaceId !== state.workspaceId
+      || actor.environmentId !== state.environmentId) {
     throw new TypeError("Kill-switch transition scope mismatch");
   }
   if (typeof activated !== "boolean") {
@@ -538,11 +819,17 @@ export function transitionKillSwitchState(state, activated, actorContext) {
   }
   if (state.activated === activated) return state;
   return createKillSwitchState({
-    ...state,
-    ...actor,
+    tenantId: actor.tenantId,
+    workspaceId: actor.workspaceId,
+    environmentId: actor.environmentId,
+    actorId: actor.actorId,
+    actorRole: actor.actorRole,
+    requestId: actor.requestId,
     activated,
     revision: state.revision + 1,
     issuedAt: actorContext.issuedAt,
+    maxAgeSeconds: state.maxAgeSeconds,
+    policy: actorContext.policy,
     signature: actorContext.signature,
   });
 }

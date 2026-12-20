@@ -5,6 +5,7 @@ import {
   createCanaryCohort,
   createDriftRecord,
   createKillSwitchState,
+  createReleaseSafetyPolicy,
   createRevalidationSchedule,
   createSignedReleaseBundle,
   createSnapshotLineage,
@@ -51,12 +52,28 @@ export function createPhase6ReleaseFixtures() {
     workspaceId: scope.workspaceId,
     environmentId: scope.environmentId,
   };
+  const policy = createReleaseSafetyPolicy({
+    ...scope,
+    policyRef: "audit://policy/release-001",
+    thresholds: {
+      minSampleCount: 100,
+      maxErrorDelta: 0.01,
+      maxErrorRate: 0.02,
+      minPassDelta: 0,
+      minPassRate: 0.98,
+      maxLatencyMs: 100,
+      maxDrift: 0.1,
+    },
+  });
   const revalidation = createRevalidationSchedule({
     ...scope,
     releaseId: "release-001",
     resourceId: "agent:Aro",
     scheduleRef: "audit://revalidation/release-001",
+    decisionRef: "audit://decision/revalidation/release-001",
+    decision: "revalidation_required",
     automatic: false,
+    policy,
   });
   const rollback = {
     contractVersion: "1.0.0",
@@ -203,20 +220,60 @@ export function createPhase6ReleaseFixtures() {
     ...scope,
     releaseId: release.releaseId,
     selection: "100",
+    durationHours: 24,
+    baselineRef: "audit://baseline/release-001",
+    evidenceRef: "audit://canary-evidence/release-001",
+    policy,
+    gateResults: {
+      minSampleCount: true,
+      maxErrorDelta: true,
+      maxErrorRate: true,
+      minPassDelta: true,
+      minPassRate: true,
+      maxLatency: true,
+      maxDrift: true,
+    },
   });
   const telemetry = createTelemetryRecord({
     ...scope,
     releaseId: release.releaseId,
     resourceId: "agent:Aro",
-    metrics: { latencyMs: 12, passedChecks: 3 },
-    observedAt: "2026-12-19T20:10:00.000Z",
+    window: {
+      startedAt: "2026-12-18T20:10:00.000Z",
+      endedAt: "2026-12-19T20:10:00.000Z",
+    },
+    observed: {
+      sampleCount: 120,
+      errorRate: 0.01,
+      passRate: 0.99,
+      latencyMs: 12,
+      driftScore: 0.02,
+    },
+    baseline: {
+      sampleCount: 120,
+      errorRate: 0.012,
+      passRate: 0.98,
+      latencyMs: 14,
+      driftScore: 0.01,
+    },
+    sourceRef: "audit://source/telemetry/release-001",
+    sourceChecksum: "1".repeat(64),
+    evidenceRef: "audit://evidence/telemetry/release-001",
+    evidenceChecksum: "2".repeat(64),
+    baselineRef: "audit://baseline/release-001",
+    baselineChecksum: "3".repeat(64),
+    policy,
   });
   const drift = createDriftRecord({
     ...scope,
     releaseId: release.releaseId,
     resourceId: "agent:Aro",
-    state: "within_threshold",
-    observedAt: "2026-12-19T20:10:00.000Z",
+    baselineRef: "audit://baseline/release-001",
+    baselineChecksum: "3".repeat(64),
+    candidateRef: "audit://candidate/release-001",
+    candidateChecksum: "4".repeat(64),
+    score: 0.02,
+    policy,
   });
   const killSwitchInput = {
     ...scope,
@@ -225,16 +282,33 @@ export function createPhase6ReleaseFixtures() {
     activated: false,
     revision: 0,
     issuedAt: "2026-12-19T20:10:00.000Z",
+    maxAgeSeconds: 300,
+    policy,
   };
   const killSwitchPayload = {
     contractVersion: "1.0.0",
-    ...killSwitchInput,
+    tenantId: killSwitchInput.tenantId,
+    workspaceId: killSwitchInput.workspaceId,
+    environmentId: killSwitchInput.environmentId,
+    actorId: killSwitchInput.actorId,
+    actorRole: killSwitchInput.actorRole,
+    requestId: killSwitchInput.requestId,
+    activated: killSwitchInput.activated,
+    revision: killSwitchInput.revision,
+    issuedAt: killSwitchInput.issuedAt,
+    recordType: "kill_switch_candidate_evidence",
     authority: "Safety Operator",
     stops: [
       "proposal_activation", "canary_expansion", "fine_tuning_promotion",
       "mcp_activation", "cross_workspace_retrieval", "automatic_revalidation",
       "scheduled_revalidation", "rollback",
     ],
+    maxAgeSeconds: 300,
+    policyRef: policy.policyRef,
+    policyChecksum: policy.policyChecksum,
+    verificationAuthority: null,
+    promotionRequested: false,
+    selfPromotion: false,
     liveMutation: false,
   };
   const killSwitch = createKillSwitchState({
@@ -262,6 +336,7 @@ export function createPhase6ReleaseFixtures() {
     drift,
     revalidation,
     rollback,
+    policy,
     killSwitch,
   };
 }

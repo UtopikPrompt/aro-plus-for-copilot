@@ -7,6 +7,7 @@ import {
   createCanaryCohort,
   createDriftRecord,
   createKillSwitchState,
+  createReleaseSafetyPolicy,
   createRevalidationSchedule,
   createSignedReleaseBundle,
   createSnapshotLineage,
@@ -17,6 +18,35 @@ import {
   transitionReleaseState,
 } from "../src/releaseFoundation.mjs";
 import { createPhase6ReleaseFixtures } from "./fixtures/phase6ReleaseFixtures.mjs";
+
+function telemetryInput(fixtures) {
+  return {
+    tenantId: fixtures.telemetry.tenantId,
+    workspaceId: fixtures.telemetry.workspaceId,
+    environmentId: fixtures.telemetry.environmentId,
+    actorId: fixtures.telemetry.actorId,
+    actorRole: fixtures.telemetry.actorRole,
+    requestId: fixtures.telemetry.requestId,
+    releaseId: fixtures.telemetry.releaseId,
+    resourceId: fixtures.telemetry.resourceId,
+    window: { ...fixtures.telemetry.window },
+    observed: { ...fixtures.telemetry.observed },
+    baseline: {
+      sampleCount: 120,
+      errorRate: 0.012,
+      passRate: 0.98,
+      latencyMs: 14,
+      driftScore: 0.01,
+    },
+    sourceRef: fixtures.telemetry.sourceRef,
+    sourceChecksum: fixtures.telemetry.sourceChecksum,
+    evidenceRef: fixtures.telemetry.evidenceRef,
+    evidenceChecksum: fixtures.telemetry.evidenceChecksum,
+    baselineRef: fixtures.telemetry.baselineRef,
+    baselineChecksum: fixtures.telemetry.baselineChecksum,
+    policy: fixtures.policy,
+  };
+}
 
 test("Phase 6 fixtures are immutable and candidate-only", () => {
   const fixtures = createPhase6ReleaseFixtures();
@@ -179,11 +209,18 @@ test("kill switch blocks every named path without runtime mutation", () => {
     actorId: fixtures.killSwitch.actorId,
     actorRole: fixtures.killSwitch.actorRole,
     requestId: "kill-switch-002",
+    recordType: fixtures.killSwitch.recordType,
     authority: fixtures.killSwitch.authority,
     activated: true,
     stops: fixtures.killSwitch.stops,
     revision: fixtures.killSwitch.revision + 1,
     issuedAt,
+    maxAgeSeconds: 300,
+    policyRef: fixtures.policy.policyRef,
+    policyChecksum: fixtures.policy.policyChecksum,
+    verificationAuthority: null,
+    promotionRequested: false,
+    selfPromotion: false,
     liveMutation: false,
   };
   const active = transitionKillSwitchState(fixtures.killSwitch, true, {
@@ -194,6 +231,7 @@ test("kill switch blocks every named path without runtime mutation", () => {
     actorRole: "safety-operator",
     requestId: "kill-switch-002",
     issuedAt,
+    policy: fixtures.policy,
     signature: {
       owner: "Safety Operator",
       backend: "safety-operator-signature-verifier",
@@ -209,12 +247,24 @@ test("kill switch blocks every named path without runtime mutation", () => {
     },
   });
   assert.equal(active.liveMutation, false);
+  assert.equal(active.maxAgeSeconds, 300);
+  assert.equal(active.verificationAuthority, null);
   for (const path of active.stops) {
     assert.equal(operationBlockedByKillSwitch(active, path), true);
   }
   assert.equal(operationBlockedByKillSwitch(active, "routing_dispatch"), false);
   assert.throws(() => createKillSwitchState({
-    ...fixtures.killSwitch,
+    tenantId: fixtures.killSwitch.tenantId,
+    workspaceId: fixtures.killSwitch.workspaceId,
+    environmentId: fixtures.killSwitch.environmentId,
+    actorId: fixtures.killSwitch.actorId,
+    actorRole: fixtures.killSwitch.actorRole,
+    requestId: fixtures.killSwitch.requestId,
+    revision: fixtures.killSwitch.revision,
+    issuedAt: fixtures.killSwitch.issuedAt,
+    maxAgeSeconds: fixtures.killSwitch.maxAgeSeconds,
+    policy: fixtures.policy,
+    signature: fixtures.killSwitch.signature,
     activated: "true",
   }), /explicit boolean/);
   assert.throws(() => transitionKillSwitchState(
@@ -270,38 +320,106 @@ test("signature evidence must bind the canonical release digest", () => {
   );
 });
 
-test("telemetry rejects raw or arbitrary sensitive observations", () => {
+test("telemetry rejects unknown metrics and sensitive observations", () => {
   const fixtures = createPhase6ReleaseFixtures();
+  const validInput = telemetryInput(fixtures);
   assert.throws(() => createTelemetryRecord({
-    ...fixtures.release,
-    resourceId: "agent:Aro",
-    observedAt: "2026-12-19T20:10:00.000Z",
-    metrics: { rawMemory: "secret memory", credential: "TOKEN" },
-  }), /at least one observation/);
+    ...validInput,
+    observed: { ...validInput.observed, rawMemory: "secret memory" },
+  }), /unknown field/);
+  assert.throws(() => createTelemetryRecord({
+    ...validInput,
+    evidenceRef: "audit://evidence/credential=TOKEN",
+  }), /secret-bearing/);
+  assert.throws(() => createTelemetryRecord({
+    ...validInput,
+    policy: {
+      ...fixtures.policy,
+      policyChecksum: "0".repeat(64),
+    },
+  }), /checksum mismatch/);
 });
 
-test("cohort, drift, and revalidation remain candidate-only evidence", () => {
+test("policy, cohort, drift, and revalidation remain candidate-only evidence", () => {
   const fixtures = createPhase6ReleaseFixtures();
+  assert.deepEqual(Object.keys(fixtures.policy.thresholds), [
+    "minSampleCount", "maxErrorDelta", "maxErrorRate", "minPassDelta",
+    "minPassRate", "maxLatencyMs", "maxDrift",
+  ]);
+  assert.match(fixtures.policy.policyChecksum, /^[a-f0-9]{64}$/);
+  assert.ok(Object.isFrozen(fixtures.policy));
   assert.equal(fixtures.cohort.selection, "100");
   assert.equal(fixtures.cohort.durationHours, 24);
   assert.equal(fixtures.cohort.manualExpansion, true);
   assert.equal(fixtures.cohort.automaticPromotion, false);
+  assert.equal(fixtures.cohort.decision, "expansion_evidence_eligible");
+  assert.equal(fixtures.cohort.promotionRequested, false);
+  assert.equal(fixtures.cohort.baselineRef, "audit://baseline/release-001");
   assert.equal(fixtures.cohort.liveMutation, false);
-  assert.equal(fixtures.drift.state, "within_threshold");
+  assert.equal(fixtures.drift.assessment, "within_threshold");
   assert.equal(fixtures.drift.liveMutation, false);
   assert.equal(fixtures.revalidation.intervalDays, 30);
   assert.equal(fixtures.revalidation.automatic, false);
+  assert.equal(fixtures.revalidation.decision, "revalidation_required");
   assert.equal(fixtures.revalidation.liveMutation, false);
+  assert.equal(fixtures.telemetry.assessment.decision, "eligible");
+  assert.deepEqual(
+    Object.values(fixtures.telemetry.assessment.gateResults),
+    [true, true, true, true, true, true, true],
+  );
   assert.throws(() => createCanaryCohort({
-    ...fixtures.cohort,
+    ...Object.fromEntries(Object.entries(fixtures.cohort).filter(([key]) =>
+      ![
+        "contractVersion", "recordType", "manualExpansion", "automaticExpansion",
+        "policyRef", "policyChecksum", "decision", "activationRequested",
+        "promotionRequested", "selfPromotion", "automaticPromotion",
+        "liveMutation", "recordChecksum",
+      ].includes(key))),
+    policy: fixtures.policy,
     selection: "50-percent",
   }), /Cohort selection/);
   assert.throws(() => createDriftRecord({
-    ...fixtures.drift,
-    state: "critical",
-  }), /Unsupported drift state/);
+    tenantId: fixtures.drift.tenantId,
+    workspaceId: fixtures.drift.workspaceId,
+    environmentId: fixtures.drift.environmentId,
+    actorId: fixtures.drift.actorId,
+    actorRole: fixtures.drift.actorRole,
+    requestId: fixtures.drift.requestId,
+    releaseId: fixtures.drift.releaseId,
+    resourceId: fixtures.drift.resourceId,
+    baselineRef: fixtures.drift.baselineRef,
+    baselineChecksum: fixtures.drift.baselineChecksum,
+    candidateRef: fixtures.drift.candidateRef,
+    candidateChecksum: fixtures.drift.candidateChecksum,
+    policy: fixtures.policy,
+    score: "0.2",
+  }), /finite number/);
   assert.throws(() => createRevalidationSchedule({
-    ...fixtures.revalidation,
+    tenantId: fixtures.revalidation.tenantId,
+    workspaceId: fixtures.revalidation.workspaceId,
+    environmentId: fixtures.revalidation.environmentId,
+    actorId: fixtures.revalidation.actorId,
+    actorRole: fixtures.revalidation.actorRole,
+    requestId: fixtures.revalidation.requestId,
+    releaseId: fixtures.revalidation.releaseId,
+    resourceId: fixtures.revalidation.resourceId,
+    scheduleRef: fixtures.revalidation.scheduleRef,
+    decisionRef: fixtures.revalidation.decisionRef,
+    decision: fixtures.revalidation.decision,
     automatic: true,
+    policy: fixtures.policy,
   }), /Automatic revalidation/);
+  assert.throws(() => createReleaseSafetyPolicy({
+    tenantId: fixtures.policy.tenantId,
+    workspaceId: fixtures.policy.workspaceId,
+    environmentId: fixtures.policy.environmentId,
+    actorId: fixtures.policy.actorId,
+    actorRole: fixtures.policy.actorRole,
+    requestId: fixtures.policy.requestId,
+    policyRef: fixtures.policy.policyRef,
+    thresholds: {
+      ...fixtures.policy.thresholds,
+      minSampleCount: undefined,
+    },
+  }), /finite number/);
 });

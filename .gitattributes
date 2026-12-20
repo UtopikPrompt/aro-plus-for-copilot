@@ -1,2 +1,4 @@
 README.md whitespace=cr-at-eol
+src/releaseFoundation.mjs whitespace=cr-at-eol
+test/fixtures/phase6ReleaseFixtures.mjs whitespace=cr-at-eol
 test/releaseFoundation.test.mjs whitespace=cr-at-eol
