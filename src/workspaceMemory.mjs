@@ -7,6 +7,13 @@ export const MEMORY_DEFAULT_POLICY = Object.freeze({
   sessionEndTransient: true,
 });
 
+export const MEMORY_STATES = Object.freeze([
+  "active",
+  "withdrawn",
+  "deleted",
+  "expired",
+]);
+
 function isNonEmptyString(value) {
   return typeof value === "string" && value.trim().length > 0;
 }
@@ -18,10 +25,29 @@ function assertScope(scope) {
   return Object.freeze({ tenantId: scope.tenantId, workspaceId: scope.workspaceId });
 }
 
-function redact(value) {
+function assertEnvelope(record, scope, allowedActorRole) {
+  if (!record || typeof record !== "object") {
+    throw new TypeError("Memory operation requires an authenticated scope and actor");
+  }
+  for (const field of ["tenantId", "workspaceId", "actorId", "actorRole", "requestId"]) {
+    if (!isNonEmptyString(record[field])) {
+      throw new TypeError(`Memory.${field} is required`);
+    }
+  }
+  if (record.tenantId !== scope.tenantId || record.workspaceId !== scope.workspaceId) {
+    throw new TypeError("Memory scope mismatch");
+  }
+  if (record.actorRole !== allowedActorRole) {
+    throw new TypeError("Unsupported memory actor role");
+  }
+  return record;
+}
+
+export function redactMemoryContent(value) {
   if (typeof value !== "string") return value;
   return value
     .replace(/-----BEGIN [^-]+-----[\s\S]*?-----END [^-]+-----/gi, "[REDACTED]")
+    .replace(/\b(AWS[_-]?ACCESS[_-]?KEY[_-]?ID|AWS[_-]?SECRET[_-]?ACCESS[_-]?KEY|GITHUB[_-]?TOKEN|PRIVATE[_-]?TOKEN|CLIENT[_-]?SECRET|API[_-]?KEY|AUTH[_-]?TOKEN|SESSION[_-]?TOKEN|ACCESS[_-]?TOKEN|PASSWORD|CREDENTIAL|COOKIE)\b\s*[:=]\s*[^\r\n,;}]+/gi, "$1=[REDACTED]")
     .replace(/"(authorization|credential|private[_-]?key|aws[_-]?secret[_-]?access[_-]?key|client[_-]?secret|access[_-]?key|password|secret|api[_-]?key|auth[_-]?token|session[_-]?token|cookie|token|name|full[_-]?name|address|street|postal[_-]?code|zip[_-]?code)"\s*:\s*"[^"]*"/gi, '"$1": "[REDACTED]"')
     .replace(/\b(authorization|credential|private[_-]?key|aws[_-]?secret[_-]?access[_-]?key|client[_-]?secret|access[_-]?key|password|secret|api[_-]?key|auth[_-]?token|session[_-]?token|cookie|token|name|full[_-]?name|address|street|postal[_-]?code|zip[_-]?code)\b\s*[:=]\s*[^\r\n,;}]+/gi, "$1=[REDACTED]")
     .replace(/\b(Bearer)\s+[A-Za-z0-9._~+/=-]+/gi, "$1 [REDACTED]")
@@ -39,8 +65,9 @@ export function createWorkspaceMemory(input = {}) {
     throw new TypeError("Phase 4 foundations require persistence to remain disabled");
   }
   if (input.ttlMs !== undefined &&
-      (!Number.isInteger(input.ttlMs) || input.ttlMs <= 0)) {
-    throw new TypeError("Memory TTL must be a positive integer");
+      (!Number.isInteger(input.ttlMs) || input.ttlMs <= 0 ||
+       input.ttlMs > MEMORY_DEFAULT_POLICY.ttlMs)) {
+    throw new TypeError("Memory TTL must be a positive integer no greater than 30 days");
   }
 
   const ttlMs = input.ttlMs ?? MEMORY_DEFAULT_POLICY.ttlMs;
@@ -48,25 +75,30 @@ export function createWorkspaceMemory(input = {}) {
   const cache = new Map();
   const audit = [];
 
-  function auditEntry(event, recordId, outcome = "success") {
+  function auditEntry(event, recordId, outcome = "success", envelope) {
+    const actor = assertEnvelope(envelope, scope, "evolution-memory");
     audit.push(Object.freeze({
       event,
       recordId,
       outcome,
       tenantId: scope.tenantId,
       workspaceId: scope.workspaceId,
+      actorId: actor.actorId,
+      actorRole: actor.actorRole,
+      requestId: actor.requestId,
       timestamp: new Date().toISOString(),
     }));
   }
 
-  function prune(now = Date.now()) {
+  function prune(requestScope, now = Date.now()) {
+    assertEnvelope(requestScope, scope, "evolution-memory");
     let removed = 0;
     for (const [recordId, record] of records) {
       if (record.expiresAtMs <= now) {
         records.delete(recordId);
         cache.delete(recordId);
         removed += 1;
-        auditEntry("memory.expire", recordId);
+        auditEntry("memory.expire", recordId, "expired", record);
       }
     }
     return removed;
@@ -76,10 +108,7 @@ export function createWorkspaceMemory(input = {}) {
     if (!inputRecord || typeof inputRecord !== "object") {
       throw new TypeError("Memory record is required");
     }
-    if (inputRecord.tenantId !== scope.tenantId ||
-        inputRecord.workspaceId !== scope.workspaceId) {
-      throw new TypeError("Memory scope mismatch");
-    }
+    assertEnvelope(inputRecord, scope, "evolution-memory");
     for (const field of ["recordId", "consentRef", "provenanceRef", "content"]) {
       if (field === "content") {
         if (typeof inputRecord.content !== "string" || inputRecord.content.length === 0) {
@@ -91,40 +120,47 @@ export function createWorkspaceMemory(input = {}) {
       }
     }
 
-    prune();
+    prune(inputRecord);
     const now = Date.now();
+    if (/liveMutation|activation|promotion|dispatch workers|executeTool|run shell|direct MCP|publish|deployment/gi.test(inputRecord.content)) {
+      throw new TypeError("Memory content contains prohibited executable or live-operation instructions");
+    }
     const record = Object.freeze({
       tenantId: scope.tenantId,
       workspaceId: scope.workspaceId,
+      actorId: inputRecord.actorId,
+      actorRole: inputRecord.actorRole,
+      requestId: inputRecord.requestId,
       recordId: inputRecord.recordId,
       consentRef: inputRecord.consentRef,
       provenanceRef: inputRecord.provenanceRef,
-      content: redact(inputRecord.content),
+      content: redactMemoryContent(inputRecord.content),
+      state: "active",
       classification: inputRecord.classification ?? "workspace",
       createdAtMs: now,
       expiresAtMs: now + ttlMs,
+      expiresAt: new Date(now + ttlMs).toISOString(),
     });
     records.set(record.recordId, record);
     cache.delete(record.recordId);
-    auditEntry("memory.write", record.recordId);
+    auditEntry("memory.write", record.recordId, "success", inputRecord);
     return { ...record };
   }
 
   function retrieve(recordId, requestScope) {
-    if (!requestScope ||
-        requestScope.tenantId !== scope.tenantId ||
-        requestScope.workspaceId !== scope.workspaceId) {
-      throw new TypeError("Memory retrieval scope mismatch");
+    assertEnvelope(requestScope, scope, "evolution-memory");
+    if (!isNonEmptyString(recordId)) {
+      throw new TypeError("Memory recordId is required");
     }
-    prune();
+    prune(requestScope);
     if (cache.has(recordId)) {
-      auditEntry("memory.retrieve.cache", recordId);
+      auditEntry("memory.retrieve.cache", recordId, "success", requestScope);
       return { ...cache.get(recordId) };
     }
     const record = records.get(recordId);
     if (!record) return null;
     cache.set(recordId, record);
-    auditEntry("memory.retrieve.provenance", recordId);
+    auditEntry("memory.retrieve.provenance", recordId, "success", requestScope);
     return {
       ...record,
       provenanceRef: record.provenanceRef,
@@ -133,31 +169,30 @@ export function createWorkspaceMemory(input = {}) {
   }
 
   function remove(recordId, requestScope) {
-    if (!requestScope ||
-        requestScope.tenantId !== scope.tenantId ||
-        requestScope.workspaceId !== scope.workspaceId) {
-      throw new TypeError("Memory deletion scope mismatch");
+    assertEnvelope(requestScope, scope, "evolution-memory");
+    if (!isNonEmptyString(recordId)) {
+      throw new TypeError("Memory recordId is required");
     }
     const removed = records.delete(recordId);
     cache.delete(recordId);
-    auditEntry("memory.delete", recordId, removed ? "success" : "not_found");
+    auditEntry("memory.delete", recordId, removed ? "success" : "not_found", requestScope);
     return removed;
   }
 
-  function invalidateCache(recordId) {
+  function invalidateCache(recordId, requestScope) {
+    assertEnvelope(requestScope, scope, "evolution-memory");
+    if (!isNonEmptyString(recordId)) {
+      throw new TypeError("Memory recordId is required");
+    }
     const removed = cache.delete(recordId);
-    auditEntry("memory.cache.invalidate", recordId, removed ? "success" : "not_found");
+    auditEntry("memory.cache.invalidate", recordId, removed ? "success" : "not_found", requestScope);
     return removed;
   }
 
   function exportForWorkspace(requestScope) {
-    if (!requestScope ||
-        requestScope.tenantId !== scope.tenantId ||
-        requestScope.workspaceId !== scope.workspaceId) {
-      throw new TypeError("Memory export scope mismatch");
-    }
-    prune();
-    auditEntry("memory.export", "workspace");
+    assertEnvelope(requestScope, scope, "evolution-memory");
+    prune(requestScope);
+    auditEntry("memory.export", "workspace", "success", requestScope);
     return Object.freeze({
       tenantId: scope.tenantId,
       workspaceId: scope.workspaceId,
@@ -166,12 +201,29 @@ export function createWorkspaceMemory(input = {}) {
     });
   }
 
-  function endSession() {
+  function withdraw(recordId, requestScope) {
+    assertEnvelope(requestScope, scope, "evolution-memory");
+    if (!isNonEmptyString(recordId)) {
+      throw new TypeError("Memory recordId is required");
+    }
+    const record = records.get(recordId);
+    if (!record) {
+      auditEntry("memory.withdraw", recordId, "not_found", requestScope);
+      return false;
+    }
+    records.delete(recordId);
+    cache.delete(recordId);
+    auditEntry("memory.withdraw", recordId, "withdrawn", requestScope);
+    return true;
+  }
+
+  function endSession(requestScope) {
+    assertEnvelope(requestScope, scope, "evolution-memory");
     const removedRecords = records.size;
     const removedCache = cache.size;
     records.clear();
     cache.clear();
-    auditEntry("memory.session.end", "session");
+    auditEntry("memory.session.end", "session", "success", requestScope);
     return { removedRecords, removedCache };
   }
 
@@ -184,6 +236,7 @@ export function createWorkspaceMemory(input = {}) {
     write,
     retrieve,
     remove,
+    withdraw,
     prune,
     invalidateCache,
     exportForWorkspace,

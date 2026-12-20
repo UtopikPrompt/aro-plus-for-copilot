@@ -21,10 +21,20 @@ The foundation policy is:
 - preferred transports: stdio and loopback
 - network transport: TLS required, loopback destination allowlisting, no inbound listener
 - complete call and outcome audit
+- correlated actor/request envelopes
+- lazy, allowlist-only catalog resource metadata
+- arguments referenced only through immutable `audit://` refs
 
 Network execution is not performed by this module. Callers provide an injected,
 test-only execution function; no broker method opens a listener or makes an
 external network request.
+
+The MCP module rejects unsupported actor roles, cross-scope calls, duplicate or
+ambiguous allowlist entries, non-loopback loopback destinations, raw argument
+payloads, inbound listener declarations, and policy values above the fixed
+bounds. Audits record the correlated tenant, workspace, actor, request, server,
+tool, transport, argument reference, attempt/outcome, and timeout; they never
+record secret values or raw arguments.
 
 ## Workspace memory
 
@@ -37,6 +47,13 @@ The lifecycle supports retrieval, provenance-linked cache entries, export,
 deletion, expiration, cache invalidation, and session-end forgetting. Cross-
 tenant or cross-workspace operations fail closed. No memory record is executable
 and no memory operation activates routing or MCP behavior.
+
+Every memory write and lifecycle operation carries a correlated Evolution
+memory actor, tenant, workspace, and request envelope. Records are bounded to
+the 30-day default and may only reduce TTL. Withdrawal and deletion remove
+active/cache state, cache invalidation requires exact scope, and export contains
+redacted records only. Persistence remains disabled and session-end clearing
+remains the transient default.
 
 ## Failure and authority boundaries
 

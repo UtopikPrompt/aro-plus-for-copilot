@@ -369,6 +369,9 @@ test("Phase 4 MCP broker is default-deny, scoped, bounded, and audited", async (
     broker.executeTool({
       tenantId: "tenant-b",
       workspaceId: "workspace-b",
+      actorId: "evolution-mcp-001",
+      actorRole: "evolution-mcp",
+      requestId: "mcp-request-cross-scope",
       serverId: "local-tools",
       toolName: "read",
       transport: "stdio",
@@ -380,6 +383,9 @@ test("Phase 4 MCP broker is default-deny, scoped, bounded, and audited", async (
     broker.executeTool({
       tenantId: "tenant-a",
       workspaceId: "workspace-a",
+      actorId: "evolution-mcp-001",
+      actorRole: "evolution-mcp",
+      requestId: "mcp-request-denied",
       serverId: "not-listed",
       toolName: "read",
       transport: "stdio",
@@ -391,6 +397,9 @@ test("Phase 4 MCP broker is default-deny, scoped, bounded, and audited", async (
   const result = await broker.executeTool({
     tenantId: "tenant-a",
     workspaceId: "workspace-a",
+    actorId: "evolution-mcp-001",
+    actorRole: "evolution-mcp",
+    requestId: "mcp-request-success",
     serverId: "local-tools",
     toolName: "read",
     transport: "stdio",
@@ -403,6 +412,110 @@ test("Phase 4 MCP broker is default-deny, scoped, bounded, and audited", async (
   assert.equal(result.value, "ok");
   assert.equal(result.secretRef, "secret-ref:tenant-a.workspace-a.local-tools");
   assert.equal(JSON.stringify(broker.getAudit()).includes("password"), false);
+  assert.equal(broker.getCatalog({
+    tenantId: "tenant-a",
+    workspaceId: "workspace-a",
+    actorId: "evolution-mcp-001",
+    actorRole: "evolution-mcp",
+    requestId: "mcp-catalog-request",
+    topK: 10,
+  }).length, 1);
+  assert.deepEqual(
+    broker.getCatalogResource({
+      tenantId: "tenant-a",
+      workspaceId: "workspace-a",
+      actorId: "evolution-mcp-001",
+      actorRole: "evolution-mcp",
+      requestId: "mcp-resource-request",
+      serverId: "local-tools",
+      toolName: "read",
+      resourceRef: "audit://mcp/resource/read-001",
+    }),
+    {
+      serverId: "local-tools",
+      toolName: "read",
+      transport: "stdio",
+      resourceRef: "audit://mcp/resource/read-001",
+      activation: false,
+      executionRequested: false,
+      liveMutation: false,
+    },
+  );
+  await assert.rejects(
+    broker.executeTool({
+      tenantId: "tenant-a",
+      workspaceId: "workspace-a",
+      actorId: "evolution-mcp-001",
+      actorRole: "evolution-mcp",
+      requestId: "mcp-request-with-raw-args",
+      serverId: "local-tools",
+      toolName: "read",
+      transport: "stdio",
+      args: "password=should-not-pass",
+      execute: async () => "should-not-run",
+    }),
+    /raw secret-bearing arguments/,
+  );
+  assert.throws(
+    () => createMcpBroker({
+      scope: { tenantId: "tenant-a", workspaceId: "workspace-a" },
+      allowlist: [],
+      policy: { timeoutMs: 30_001 },
+    }),
+    /bounded production defaults/,
+  );
+  assert.throws(
+    () => createMcpBroker({
+      scope: { tenantId: "tenant-a", workspaceId: "workspace-a" },
+      allowlist: [{
+        serverId: "cross-tools",
+        toolName: "read",
+        transport: "stdio",
+        secretRef: "secret-ref:tenant-b.workspace-b.cross-tools",
+      }],
+    }),
+    /broker tenant and workspace scope/,
+  );
+  assert.throws(
+    () => createMcpBroker({
+      scope: { tenantId: "tenant-a", workspaceId: "workspace-a" },
+      allowlist: [{
+        serverId: "mixed-tools",
+        toolName: "read",
+        transport: "stdio",
+        secretRef: "secret-ref:tenant-a.workspace-b.workspace-a.x",
+      }],
+    }),
+    /broker tenant and workspace scope/,
+  );
+  const failingBroker = createMcpBroker({
+    scope: { tenantId: "tenant-a", workspaceId: "workspace-a" },
+    allowlist: [{
+      serverId: "failing-tools",
+      toolName: "read",
+      transport: "stdio",
+      secretRef: "secret-ref:tenant-a.workspace-a.failing-tools",
+    }],
+  });
+  await assert.rejects(
+    failingBroker.executeTool({
+      tenantId: "tenant-a",
+      workspaceId: "workspace-a",
+      actorId: "evolution-mcp-001",
+      actorRole: "evolution-mcp",
+      requestId: "mcp-request-secret-error",
+      serverId: "failing-tools",
+      toolName: "read",
+      transport: "stdio",
+      argsRef: "audit://args/failing-001",
+      execute: async () => {
+        throw new Error("password=super-secret");
+      },
+    }),
+    /MCP call failed/,
+  );
+  const failingAudit = JSON.stringify(failingBroker.getAudit());
+  assert.doesNotMatch(failingAudit, /super-secret|password|secretRef|credential/);
 
   assert.throws(
     () => createMcpBroker({
@@ -432,6 +545,9 @@ test("Phase 4 workspace memory enforces lifecycle, redaction, and isolation", ()
   const record = memory.write({
     tenantId: "tenant-a",
     workspaceId: "workspace-a",
+    actorId: "evolution-memory-001",
+    actorRole: "evolution-memory",
+    requestId: "memory-request-001",
     recordId: "audit://memory/001",
     consentRef: "audit://consent/001",
     provenanceRef: "audit://source/001",
@@ -441,22 +557,39 @@ test("Phase 4 workspace memory enforces lifecycle, redaction, and isolation", ()
   assert.doesNotMatch(record.content, /super-secret|another-secret/);
   assert.doesNotMatch(record.content, /jane@example\.com|555-123-4567|123-45-6789|Jane Doe|123 Main Street/);
   assert.doesNotMatch(record.content, /verified-secret|verified-key/);
+  const writeAudit = memory.getAudit().find((entry) =>
+    entry.event === "memory.write");
+  assert.equal(writeAudit.actorId, "evolution-memory-001");
+  assert.equal(writeAudit.actorRole, "evolution-memory");
+  assert.equal(writeAudit.requestId, "memory-request-001");
 
   assert.equal(
     memory.retrieve("audit://memory/001", {
       tenantId: "tenant-a",
       workspaceId: "workspace-a",
+      actorId: "evolution-memory-001",
+      actorRole: "evolution-memory",
+      requestId: "memory-request-retrieve",
     }).provenanceRef,
     "audit://source/001",
   );
   assert.equal(
-    memory.invalidateCache("audit://memory/001"),
+    memory.invalidateCache("audit://memory/001", {
+      tenantId: "tenant-a",
+      workspaceId: "workspace-a",
+      actorId: "evolution-memory-001",
+      actorRole: "evolution-memory",
+      requestId: "memory-request-cache",
+    }),
     true,
   );
   assert.throws(
     () => memory.retrieve("audit://memory/001", {
       tenantId: "tenant-b",
       workspaceId: "workspace-b",
+      actorId: "evolution-memory-001",
+      actorRole: "evolution-memory",
+      requestId: "memory-request-cross-scope",
     }),
     /scope mismatch/,
   );
@@ -464,29 +597,97 @@ test("Phase 4 workspace memory enforces lifecycle, redaction, and isolation", ()
   const exported = memory.exportForWorkspace({
     tenantId: "tenant-a",
     workspaceId: "workspace-a",
+    actorId: "evolution-memory-001",
+    actorRole: "evolution-memory",
+    requestId: "memory-request-export",
   });
   assert.equal(exported.persistence, "none");
   assert.equal(exported.records.length, 1);
   assert.equal(memory.remove("audit://memory/001", {
     tenantId: "tenant-a",
     workspaceId: "workspace-a",
+    actorId: "evolution-memory-001",
+    actorRole: "evolution-memory",
+    requestId: "memory-request-delete",
   }), true);
   assert.equal(memory.retrieve("audit://memory/001", {
     tenantId: "tenant-a",
     workspaceId: "workspace-a",
+    actorId: "evolution-memory-001",
+    actorRole: "evolution-memory",
+    requestId: "memory-request-after-delete",
   }), null);
 
   memory.write({
     tenantId: "tenant-a",
     workspaceId: "workspace-a",
+    actorId: "evolution-memory-001",
+    actorRole: "evolution-memory",
+    requestId: "memory-request-002",
     recordId: "audit://memory/002",
     consentRef: "audit://consent/002",
     provenanceRef: "audit://source/002",
     content: "session-only",
   });
-  const ended = memory.endSession();
+  assert.throws(
+    () => memory.prune(),
+    /authenticated scope and actor/,
+  );
+  assert.throws(
+    () => memory.endSession(),
+    /authenticated scope and actor/,
+  );
+  const ended = memory.endSession({
+    tenantId: "tenant-a",
+    workspaceId: "workspace-a",
+    actorId: "evolution-memory-001",
+    actorRole: "evolution-memory",
+    requestId: "memory-request-session-end",
+  });
   assert.equal(ended.removedRecords, 1);
   assert.equal(ended.removedCache, 0);
+  const withdrawalMemory = createWorkspaceMemory({
+    scope: { tenantId: "tenant-a", workspaceId: "workspace-a" },
+  });
+  withdrawalMemory.write({
+    tenantId: "tenant-a",
+    workspaceId: "workspace-a",
+    actorId: "evolution-memory-001",
+    actorRole: "evolution-memory",
+    requestId: "memory-request-withdraw",
+    recordId: "audit://memory/withdraw-001",
+    consentRef: "audit://consent/withdraw-001",
+    provenanceRef: "audit://source/withdraw-001",
+    content: "withdrawable",
+  });
+  assert.equal(withdrawalMemory.withdraw("audit://memory/withdraw-001", {
+    tenantId: "tenant-a",
+    workspaceId: "workspace-a",
+    actorId: "evolution-memory-001",
+    actorRole: "evolution-memory",
+    requestId: "memory-request-withdraw",
+  }), true);
+  assert.throws(
+    () => createWorkspaceMemory({
+      scope: { tenantId: "tenant-a", workspaceId: "workspace-a" },
+      ttlMs: 31 * 24 * 60 * 60 * 1000,
+    }),
+    /no greater than 30 days/,
+  );
+  assert.throws(
+    () => memory.write({
+      tenantId: "tenant-a",
+      workspaceId: "workspace-a",
+      actorId: "evolution-memory-001",
+      actorRole: "evolution-memory",
+      requestId: "memory-request-live",
+      recordId: "audit://memory/live-001",
+      consentRef: "audit://consent/live-001",
+      provenanceRef: "audit://source/live-001",
+      content: "executeTool and liveMutation are prohibited",
+    }),
+    /prohibited executable or live-operation instructions/,
+  );
 });
 
 test("Phase 4 foundations documentation describes the non-activated boundaries", async () => {

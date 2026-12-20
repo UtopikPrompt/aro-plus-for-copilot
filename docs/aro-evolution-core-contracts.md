@@ -225,6 +225,20 @@ The handle is a conversation attribution, not an identity proof.
 }
 ```
 
+## Phase 4 MCP and workspace memory evidence
+
+MCP call and catalog operations require exact tenant/workspace scope plus
+`actorId`, `actorRole`, and `requestId`. Broker policy stays default-deny and
+bounded. Argument payloads are prohibited; selected arguments must use an
+immutable `audit://` reference. MCP audit and catalog metadata remain
+secret-free and never contain live-mutation intent.
+
+Memory write and lifecycle operations require exact tenant/workspace scope,
+Evolution memory actor identity, request correlation, audit consent/provenance,
+redacted content, and lifecycle state. Persistence remains `none`, active
+retention is no more than 30 days, withdrawal/deletion removes cache state,
+and session-end forgetting clears the transient store.
+
 ## Memory, knowledge, fine-tuning, and MCP examples
 
 ```json

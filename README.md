@@ -15,3 +15,4 @@ or changes live routing.
 implemented in contract-only modules. MCP remains default-deny and memory
 remains tenant/workspace scoped with no default persistence. These foundations
 are not activated and do not perform live routing or external network calls.
+The MCP module is lazy-catalog, bounded, and audit-only for network execution.

@@ -78,3 +78,15 @@ activation, Judge, routing, snapshot, and audit payloads must not omit them.
 | Rejection | Invalid evidence, scope, signature, or identity fails closed without live mutation. |
 | Data minimization | Never include credentials, secrets, raw memory, training artifacts, or fine-tuning payloads. |
 
+## Phase 4 isolation boundary
+
+MCP and workspace-memory operations are Evolution-owned candidate foundations.
+MCP is default-deny, uses opaque credential references, exact tenant/workspace
+scope, bounded timeout/retry/concurrency controls, TLS-only network entries,
+and complete secret-free call audit. Memory is persistence-disabled by default,
+uses exact scope, consent/provenance references, redaction, 30-day maximum
+retention, withdrawal/deletion/export, cache invalidation, and session-end
+forgetting. Neither operation performs live routing, MCP activation, memory
+promotion, network listening, or external network execution. Management must
+continue to retain final routing and activation authority.
+
