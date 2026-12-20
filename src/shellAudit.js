@@ -9,6 +9,8 @@ const P0_GOVERNANCE_BINDINGS = Object.freeze([
   "src/proposalRecords.mjs",
   "docs/aro-evolution-authority-contract.md",
   "docs/aro-evolution-integration-contract.md",
+  "src/commandBoundary.js",
+  "docs/p2-command-boundary.md",
 ]);
 
 function createShellAudit() {
@@ -27,6 +29,8 @@ function createShellAudit() {
     childProcesses: "none",
     managementDependency: "none",
     proposalMutation: false,
+    commandBoundaryMutation: false,
+    commandBoundaryActivation: false,
   });
 }
 

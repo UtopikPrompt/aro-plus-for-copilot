@@ -54,6 +54,16 @@ function createShellState() {
     operationalActivation: false,
     permanentOperationalInactive: true,
     proposalInspectionLimit: PROPOSAL_INSPECTION_LIMIT,
+    commandBoundary: Object.freeze({
+      boundaryVersion: "1.0.0",
+      enabled: false,
+      mode: "validation-only",
+      identityMode: "structural-only",
+      identityVerified: false,
+      mutation: false,
+      activationAllowed: false,
+      baselinePreserved: true,
+    }),
     governance: Object.freeze({
       proposalOwner: "Aro Evolution",
       activationOwner: "Aro Management",

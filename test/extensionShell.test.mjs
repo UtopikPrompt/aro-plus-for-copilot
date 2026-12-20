@@ -62,7 +62,7 @@ test("shell audit binds P0 governance without Management runtime dependency", ()
   assert.ok(audit.p0Bindings.every(({ present }) => present));
 });
 
-test("extension registers exactly three read-only commands", () => {
+test("extension registers exactly seven read-only commands", () => {
   const handlers = new Map();
   const context = { subscriptions: [] };
   const api = {
@@ -78,9 +78,14 @@ test("extension registers exactly three read-only commands", () => {
     "aro-evolution.showStatus",
     "aro-evolution.inspectProposals",
     "aro-evolution.runHealthCheck",
+    "aro-evolution.validateCommandBoundary",
+    "aro-evolution.validateCompatibility",
+    "aro-evolution.inspectProposalReadiness",
+    "aro-evolution.inspectFailureDisposition",
   ]);
-  assert.equal(context.subscriptions.length, 3);
+  assert.equal(context.subscriptions.length, 7);
   assert.equal(activation.operationalState, "permanently-inactive");
   assert.equal(handlers.get("aro-evolution.showStatus")().operationalActivation, false);
   assert.equal(handlers.get("aro-evolution.runHealthCheck")().proposalMutation, false);
+  assert.equal(handlers.get("aro-evolution.validateCompatibility")({}).code, "BOUNDARY_DISABLED");
 });

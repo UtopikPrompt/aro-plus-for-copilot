@@ -17,13 +17,17 @@ test("package manifest exposes a CommonJS 0.1.0 extension shell", () => {
   assert.equal(manifest.scripts.test, "node --test test/*.test.mjs");
 });
 
-test("manifest contributes exactly three read-only commands", () => {
+test("manifest contributes exactly three P1 and four P2 read-only commands", () => {
   assert.deepEqual(manifest.contributes.commands.map(({ command }) => command), [
     "aro-evolution.showStatus",
     "aro-evolution.inspectProposals",
     "aro-evolution.runHealthCheck",
+    "aro-evolution.validateCommandBoundary",
+    "aro-evolution.validateCompatibility",
+    "aro-evolution.inspectProposalReadiness",
+    "aro-evolution.inspectFailureDisposition",
   ]);
-  assert.ok(manifest.contributes.commands.every(({ title }) => /Show|Inspect|Run/.test(title)));
+  assert.ok(manifest.contributes.commands.every(({ title }) => /Show|Inspect|Run|Validate/.test(title)));
 });
 
 test("vscodeignore excludes P0, tests, docs, scripts, and dependencies", () => {
@@ -44,6 +48,7 @@ test("P1 shell source excludes operational integration capabilities", async () =
     "src/extension.js",
     "src/shellState.js",
     "src/shellAudit.js",
+    "src/commandBoundary.js",
   ].map((file) => readFile(file, "utf8")));
   const combined = source.join("\n");
   for (const forbidden of [

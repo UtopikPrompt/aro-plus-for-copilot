@@ -47,3 +47,18 @@ five records, invalid proposals are logically quarantined, and no runtime
 integration with Aro Management, write, migration, repair, external call,
 persistence, or activation is provided. See
 `docs/p1-extension-shell.md` for the complete boundary.
+
+## P2 command boundary
+
+P2 adds four default-disabled, version `1.0.0` validation-only commands beside
+the P1 commands: command-boundary validation, compatibility validation,
+proposal-readiness inspection, and failure-disposition inspection. Identity is
+structural only (`identityVerified:false`); no key, MFA, session, secret, or
+independent identity is resolved. Every response preserves the baseline and
+declares `mutation:false` and `activationAllowed:false`.
+
+The boundary rejects unknown fields and inconsistent scope, actor, role,
+request, idempotency, evidence, target, expiry, and nonce data. Replay is
+bounded to process memory, so restart loss is accepted; this shell remains
+read-only and permanently operationally inactive. See
+`docs/p2-command-boundary.md` and its exact mirror in Aro Management.

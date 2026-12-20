@@ -33,6 +33,22 @@
       {
         "command": "aro-evolution.runHealthCheck",
         "title": "Aro Evolution: Run Health Check"
+      },
+      {
+        "command": "aro-evolution.validateCommandBoundary",
+        "title": "Aro Evolution: Validate Command Boundary"
+      },
+      {
+        "command": "aro-evolution.validateCompatibility",
+        "title": "Aro Evolution: Validate Compatibility"
+      },
+      {
+        "command": "aro-evolution.inspectProposalReadiness",
+        "title": "Aro Evolution: Inspect Proposal Readiness"
+      },
+      {
+        "command": "aro-evolution.inspectFailureDisposition",
+        "title": "Aro Evolution: Inspect Failure Disposition"
       }
     ]
   },
