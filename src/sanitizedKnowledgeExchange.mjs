@@ -2,7 +2,32 @@ function isNonEmptyString(value) {
   return typeof value === "string" && value.trim().length > 0;
 }
 
+function isRecord(value) {
+  return value !== null && typeof value === "object" && !Array.isArray(value);
+}
+
+function assertExactKeys(value, allowed, label) {
+  if (!isRecord(value)) throw new TypeError(`${label} must be an object`);
+  const extraKey = Object.keys(value).find((key) => !allowed.includes(key));
+  if (extraKey) throw new TypeError(`${label} contains unsupported field: ${extraKey}`);
+  return value;
+}
+
+export const KNOWLEDGE_EXCHANGE_CONTRACT_VERSION = "1.0.0";
+
+export const KNOWLEDGE_EXCHANGE_CAPABILITIES = Object.freeze({
+  sameScope: true,
+  inProcess: true,
+  external: false,
+  crossTenant: false,
+  network: false,
+  callback: false,
+  provider: false,
+  durableState: false,
+});
+
 function assertScope(scope) {
+  assertExactKeys(scope, ["tenantId", "workspaceId"], "Knowledge scope");
   if (!scope || !isNonEmptyString(scope.tenantId) || !isNonEmptyString(scope.workspaceId)) {
     throw new TypeError("Knowledge exchange requires tenantId and workspaceId");
   }
@@ -25,6 +50,13 @@ function assertEnvelope(record, scope) {
     throw new TypeError("Unsupported knowledge actor role");
   }
   return record;
+}
+
+function assertRequestEnvelope(record, scope) {
+  assertExactKeys(record, [
+    "tenantId", "workspaceId", "actorId", "actorRole", "requestId",
+  ], "Knowledge request");
+  return assertEnvelope(record, scope);
 }
 
 export function redactSanitizedKnowledgeContent(value) {
@@ -58,18 +90,22 @@ export function createSanitizedKnowledgeExchange(input = {}) {
   if (!allowlist.includes(scope.tenantId)) {
     throw new TypeError("Tenant is not allowlisted for knowledge exchange");
   }
+  if (allowlist.some((tenantId) => tenantId !== scope.tenantId)) {
+    throw new TypeError("Knowledge exchange rejects cross-tenant allowlist entries");
+  }
   if (!isNonEmptyString(input.tenantAllowlistRef) ||
-      !/^audit:/.test(input.tenantAllowlistRef)) {
+      !/^audit:\/\/[A-Za-z0-9._~:/?%-]+$/.test(input.tenantAllowlistRef)) {
     throw new TypeError("Knowledge tenantAllowlistRef must be an audit reference");
   }
   const tenantAllowlistRef = input.tenantAllowlistRef;
 
   const records = new Map();
   const cache = new Map();
+  const sourceIndex = new Map();
   const withdrawnSources = new Set();
   const audit = [];
 
-  function auditEntry(event, recordId, outcome = "success", envelope) {
+  function auditEntry(event, recordId, outcome = "success", envelope, evidence = {}) {
     const actor = assertEnvelope(envelope, scope);
     audit.push(Object.freeze({
       event,
@@ -81,6 +117,7 @@ export function createSanitizedKnowledgeExchange(input = {}) {
       actorRole: actor.actorRole,
       requestId: actor.requestId,
       timestamp: new Date().toISOString(),
+      ...evidence,
     }));
   }
 
@@ -94,12 +131,12 @@ export function createSanitizedKnowledgeExchange(input = {}) {
     if (extraKey) {
       throw new TypeError(`Knowledge exchange contains unsupported field: ${extraKey}`);
     }
-    if (!inputRecord.sourceRef || !/^audit:/.test(inputRecord.sourceRef)) {
+    if (!inputRecord.sourceRef || !/^audit:\/\/[A-Za-z0-9._~:/?%-]+$/.test(inputRecord.sourceRef)) {
       throw new TypeError("Knowledge.sourceRef must be an audit reference");
     }
     if (!isNonEmptyString(inputRecord.recordId) ||
         !isNonEmptyString(inputRecord.provenanceRef) ||
-        !/^audit:/.test(inputRecord.provenanceRef)) {
+        !/^audit:\/\/[A-Za-z0-9._~:/?%-]+$/.test(inputRecord.provenanceRef)) {
       throw new TypeError("Knowledge recordId and audit provenanceRef are required");
     }
     if (!isNonEmptyString(inputRecord.content) ||
@@ -110,7 +147,7 @@ export function createSanitizedKnowledgeExchange(input = {}) {
       throw new TypeError("Knowledge classification must be public, internal, or sanitized");
     }
     if (!isNonEmptyString(inputRecord.contentRef) ||
-        !/^audit:/.test(inputRecord.contentRef)) {
+        !/^audit:\/\/[A-Za-z0-9._~:/?%-]+$/.test(inputRecord.contentRef)) {
       throw new TypeError("Knowledge contentRef must be an audit reference");
     }
     if (inputRecord.tenantId !== scope.tenantId ||
@@ -128,6 +165,9 @@ export function createSanitizedKnowledgeExchange(input = {}) {
     }
     if (/password|secret|credential|api[_-]?key|bearer|-----BEGIN/gi.test(inputRecord.content)) {
       throw new TypeError("Knowledge content contains prohibited secret-bearing content");
+    }
+    if (/\b(?:https?|wss?):\/\/|callback|provider/gi.test(inputRecord.content)) {
+      throw new TypeError("Knowledge content contains prohibited external reference content");
     }
     if (/memoryContent|memory[-\s]?content|fine[-\s]?tune|live[-\s]?routing|activation|promotion|training|publish|publication|sign|signing|deploy|deployment/gi.test(inputRecord.content)) {
       throw new TypeError("Knowledge content contains prohibited operational content");
@@ -163,8 +203,12 @@ export function createSanitizedKnowledgeExchange(input = {}) {
       activation: false,
       withdrawn: false,
       cacheInvalidated: false,
+      indexInvalidated: false,
     });
     records.set(record.recordId, record);
+    const indexedIds = sourceIndex.get(record.sourceRef) ?? new Set();
+    indexedIds.add(record.recordId);
+    sourceIndex.set(record.sourceRef, indexedIds);
     cache.delete(record.recordId);
     auditEntry("knowledge.contribute", record.recordId, "success", inputRecord);
     return { ...record };
@@ -175,7 +219,7 @@ export function createSanitizedKnowledgeExchange(input = {}) {
       requestScope = sourceRef;
       sourceRef = undefined;
     }
-    assertEnvelope(requestScope, scope);
+    assertRequestEnvelope(requestScope, scope);
     if (!isNonEmptyString(recordId)) {
       throw new TypeError("Knowledge recordId is required");
     }
@@ -183,10 +227,10 @@ export function createSanitizedKnowledgeExchange(input = {}) {
     const resolvedSourceRef = isNonEmptyString(sourceRef)
       ? sourceRef
       : record?.sourceRef;
-    if (sourceRef !== undefined && (!isNonEmptyString(sourceRef) || !/^audit:/.test(sourceRef))) {
+    if (sourceRef !== undefined && (!isNonEmptyString(sourceRef) || !/^audit:\/\/[A-Za-z0-9._~:/?%-]+$/.test(sourceRef))) {
       throw new TypeError("Knowledge sourceRef must be an audit reference");
     }
-    if (resolvedSourceRef && !/^audit:/.test(resolvedSourceRef)) {
+    if (resolvedSourceRef && !/^audit:\/\/[A-Za-z0-9._~:/?%-]+$/.test(resolvedSourceRef)) {
       throw new TypeError("Knowledge sourceRef must be an audit reference");
     }
     if (record && sourceRef !== undefined && record.sourceRef !== sourceRef) {
@@ -199,6 +243,7 @@ export function createSanitizedKnowledgeExchange(input = {}) {
         withdrawalRef: resolvedSourceRef,
         withdrawn: true,
         cacheInvalidated: true,
+        indexInvalidated: true,
       }));
     }
     if (resolvedSourceRef) {
@@ -211,32 +256,50 @@ export function createSanitizedKnowledgeExchange(input = {}) {
             withdrawalRef: resolvedSourceRef,
             withdrawn: true,
             cacheInvalidated: true,
+            indexInvalidated: true,
           }));
           cache.delete(matchingId);
         }
       }
+      sourceIndex.delete(resolvedSourceRef);
     }
     cache.delete(recordId);
-    auditEntry("knowledge.withdraw", recordId, "success", requestScope);
+    auditEntry("knowledge.withdraw", recordId, "success", requestScope, {
+      sourceRef: resolvedSourceRef ?? null,
+      cacheInvalidated: true,
+      indexInvalidated: Boolean(resolvedSourceRef),
+    });
     return record ? true : false;
   }
 
   function invalidateCache(recordId, requestScope) {
-    assertEnvelope(requestScope, scope);
+    assertRequestEnvelope(requestScope, scope);
     if (!isNonEmptyString(recordId)) {
       throw new TypeError("Knowledge recordId is required");
     }
     const removed = cache.delete(recordId);
     if (records.has(recordId)) {
       const record = records.get(recordId);
-      records.set(recordId, Object.freeze({ ...record, cacheInvalidated: true }));
+      records.set(recordId, Object.freeze({
+        ...record,
+        cacheInvalidated: true,
+        indexInvalidated: true,
+      }));
+      const ids = sourceIndex.get(record.sourceRef);
+      if (ids) {
+        ids.delete(recordId);
+        if (ids.size === 0) sourceIndex.delete(record.sourceRef);
+      }
     }
-    auditEntry("knowledge.cache.invalidate", recordId, removed ? "success" : "not_found", requestScope);
+    auditEntry("knowledge.cache.invalidate", recordId, removed ? "success" : "not_found", requestScope, {
+      cacheInvalidated: removed,
+      indexInvalidated: records.has(recordId),
+    });
     return removed;
   }
 
   function retrieve(recordId, requestScope) {
-    assertEnvelope(requestScope, scope);
+    assertRequestEnvelope(requestScope, scope);
     if (!isNonEmptyString(recordId)) {
       throw new TypeError("Knowledge recordId is required");
     }
@@ -248,8 +311,8 @@ export function createSanitizedKnowledgeExchange(input = {}) {
   }
 
   function abstainSource(sourceRef, requestScope) {
-    assertEnvelope(requestScope, scope);
-    if (!isNonEmptyString(sourceRef) || !/^audit:/.test(sourceRef)) {
+    assertRequestEnvelope(requestScope, scope);
+    if (!isNonEmptyString(sourceRef) || !/^audit:\/\/[A-Za-z0-9._~:/?%-]+$/.test(sourceRef)) {
       throw new TypeError("Knowledge sourceRef must be an audit reference");
     }
     withdrawnSources.add(sourceRef);
@@ -261,16 +324,24 @@ export function createSanitizedKnowledgeExchange(input = {}) {
           withdrawalRef: sourceRef,
           withdrawn: true,
           cacheInvalidated: true,
+          indexInvalidated: true,
         }));
         cache.delete(recordId);
       }
     }
-    auditEntry("knowledge.source.abstain", sourceRef, "success", requestScope);
+    sourceIndex.delete(sourceRef);
+    auditEntry("knowledge.source.abstain", sourceRef, "success", requestScope, {
+      sourceRef,
+      cacheInvalidated: true,
+      indexInvalidated: true,
+    });
     return true;
   }
 
   return Object.freeze({
+    contractVersion: KNOWLEDGE_EXCHANGE_CONTRACT_VERSION,
     scope,
+    capabilities: KNOWLEDGE_EXCHANGE_CAPABILITIES,
     optIn: true,
     tenantAllowlist: Object.freeze([...allowlist]),
     contribute,

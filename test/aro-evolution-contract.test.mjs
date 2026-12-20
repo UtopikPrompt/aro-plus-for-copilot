@@ -20,14 +20,19 @@ import {
 import {
   createWorkspaceMemory,
   MEMORY_DEFAULT_POLICY,
+  MEMORY_ADAPTER_CAPABILITIES,
+  unavailableMemoryAdapter,
 } from "../src/workspaceMemory.mjs";
 import {
   createSanitizedKnowledgeExchange,
   redactSanitizedKnowledgeContent,
+  KNOWLEDGE_EXCHANGE_CAPABILITIES,
 } from "../src/sanitizedKnowledgeExchange.mjs";
 import {
   createFineTuningCandidate,
   enforceFineTuningKillSwitch,
+  FINE_TUNING_JOB_ADAPTER_CAPABILITIES,
+  disabledFineTuningJobAdapter,
 } from "../src/fineTuningCandidates.mjs";
 
 const docs = new URL("../docs/", import.meta.url);
@@ -1272,5 +1277,170 @@ test("Phase 5 fine-tuning candidates remain inactive and isolated", () => {
       tenantAllowlist: ["tenant-a"],
     }),
     /datasetManifestRef|audit reference/,
+  );
+});
+
+test("P6 workspace memory exposes only unavailable in-process adapter evidence", async () => {
+  assert.ok(Object.isFrozen(unavailableMemoryAdapter));
+  assert.ok(Object.isFrozen(MEMORY_ADAPTER_CAPABILITIES));
+  assert.ok(Object.values(MEMORY_ADAPTER_CAPABILITIES).every((value) => value === false));
+  assert.throws(() => unavailableMemoryAdapter.persist(), /unavailable/);
+  assert.throws(() => unavailableMemoryAdapter.restore(), /unavailable/);
+  assert.throws(() => unavailableMemoryAdapter.sync(), /unavailable/);
+
+  const memory = createWorkspaceMemory({
+    scope: { tenantId: "tenant-a", workspaceId: "workspace-a" },
+    ttlMs: 1,
+  });
+  memory.write({
+    tenantId: "tenant-a",
+    workspaceId: "workspace-a",
+    actorId: "evolution-memory-001",
+    actorRole: "evolution-memory",
+    requestId: "memory-p6-write",
+    recordId: "audit://memory/p6-expiry",
+    consentRef: "audit://consent/p6-expiry",
+    provenanceRef: "audit://source/p6-expiry",
+    content: "ephemeral evidence",
+  });
+  await new Promise((resolve) => setTimeout(resolve, 3));
+  const exportEnvelope = memory.exportForWorkspace({
+    tenantId: "tenant-a",
+    workspaceId: "workspace-a",
+    actorId: "evolution-memory-001",
+    actorRole: "evolution-memory",
+    requestId: "memory-p6-export",
+  });
+  assert.equal(exportEnvelope.durable, false);
+  assert.equal(exportEnvelope.adapter, "unavailable");
+  assert.equal(exportEnvelope.records[0].state, "expired");
+  assert.equal(exportEnvelope.records[0].contentExcluded, true);
+  assert.ok(!("content" in exportEnvelope.records[0]));
+  assert.ok(Object.isFrozen(exportEnvelope.records));
+  assert.ok(Object.isFrozen(exportEnvelope.records[0]));
+  assert.throws(
+    () => memory.write({
+      tenantId: "tenant-a",
+      workspaceId: "workspace-a",
+      actorId: "evolution-memory-001",
+      actorRole: "evolution-memory",
+      requestId: "memory-p6-duplicate",
+      recordId: "audit://memory/p6-expiry",
+      consentRef: "audit://consent/p6-expiry",
+      provenanceRef: "audit://source/p6-expiry",
+      content: "replacement",
+    }),
+    /duplicate|immutable/,
+  );
+});
+
+test("P6 knowledge contract is same-scope, in-process, and evidences invalidation", () => {
+  assert.equal(KNOWLEDGE_EXCHANGE_CAPABILITIES.sameScope, true);
+  assert.equal(KNOWLEDGE_EXCHANGE_CAPABILITIES.inProcess, true);
+  assert.equal(KNOWLEDGE_EXCHANGE_CAPABILITIES.external, false);
+  assert.equal(KNOWLEDGE_EXCHANGE_CAPABILITIES.crossTenant, false);
+  assert.ok(Object.isFrozen(KNOWLEDGE_EXCHANGE_CAPABILITIES));
+  const exchange = createSanitizedKnowledgeExchange({
+    optIn: true,
+    scope: { tenantId: "tenant-a", workspaceId: "workspace-a" },
+    tenantAllowlist: ["tenant-a"],
+    tenantAllowlistRef: "audit://knowledge/allowlist-p6",
+  });
+  exchange.contribute({
+    ...phase5KnowledgeEnvelope("knowledge-p6-contribute"),
+    recordId: "knowledge-p6",
+    sourceRef: "audit://knowledge/source-p6",
+    provenanceRef: "audit://knowledge/provenance-p6",
+    classification: "sanitized",
+    contentRef: "audit://knowledge/content-p6",
+    content: "In-process summary.",
+  });
+  exchange.retrieve("knowledge-p6", phase5KnowledgeEnvelope("knowledge-p6-retrieve"));
+  exchange.withdraw(
+    "knowledge-p6",
+    "audit://knowledge/source-p6",
+    phase5KnowledgeEnvelope("knowledge-p6-withdraw"),
+  );
+  const evidence = exchange.getAudit().find(({ event }) => event === "knowledge.withdraw");
+  assert.equal(evidence.cacheInvalidated, true);
+  assert.equal(evidence.indexInvalidated, true);
+  assert.equal(exchange.retrieve(
+    "knowledge-p6",
+    phase5KnowledgeEnvelope("knowledge-p6-after"),
+  ), null);
+  assert.throws(
+    () => createSanitizedKnowledgeExchange({
+      optIn: true,
+      scope: { tenantId: "tenant-a", workspaceId: "workspace-a" },
+      tenantAllowlist: ["tenant-a", "tenant-b"],
+      tenantAllowlistRef: "audit://knowledge/allowlist-cross",
+    }),
+    /cross-tenant/,
+  );
+  assert.throws(
+    () => exchange.contribute({
+      ...phase5KnowledgeEnvelope("knowledge-p6-url"),
+      recordId: "knowledge-p6-url",
+      sourceRef: "audit://knowledge/source-p6-url",
+      provenanceRef: "audit://knowledge/provenance-p6-url",
+      classification: "sanitized",
+      contentRef: "audit://knowledge/content-p6-url",
+      content: "See https://example.invalid.",
+    }),
+    /external reference/,
+  );
+});
+
+test("P6 fine-tuning records are immutable and job execution is unavailable", () => {
+  assert.ok(Object.isFrozen(disabledFineTuningJobAdapter));
+  assert.ok(Object.isFrozen(FINE_TUNING_JOB_ADAPTER_CAPABILITIES));
+  assert.ok(Object.values(FINE_TUNING_JOB_ADAPTER_CAPABILITIES).every((value) => value === false));
+  assert.throws(() => disabledFineTuningJobAdapter.submit(), /unavailable/);
+  assert.throws(() => disabledFineTuningJobAdapter.compute(), /unavailable/);
+  assert.throws(() => disabledFineTuningJobAdapter.upload(), /unavailable/);
+  const candidate = createFineTuningCandidate({
+    ...phase5FineTuningEnvelope("fine-tuning-p6"),
+    candidateId: "candidate-p6",
+    tenantId: "tenant-a",
+    workspaceId: "workspace-a",
+    datasetManifestRef: "audit://dataset/manifest-p6",
+    datasetChecksum: "a".repeat(64),
+    manifestChecksumRef: "audit://dataset/checksum-p6",
+    consentRef: "audit://dataset/consent-p6",
+    baselineRef: "audit://evaluation/baseline-p6",
+    heldOutRef: "audit://evaluation/held-out-p6",
+    artifactRef: "audit://artifact/candidate-p6",
+    isolated: true,
+    callerScope: { tenantId: "tenant-a", workspaceId: "workspace-a" },
+    tenantAllowlist: ["tenant-a"],
+  });
+  for (const record of [
+    candidate.datasetManifest,
+    candidate.governance,
+    candidate.evaluation,
+    candidate.artifact,
+    candidate.nonPromotion,
+  ]) {
+    assert.ok(Object.isFrozen(record));
+  }
+  assert.equal(candidate.state, "inactive");
+  assert.equal(candidate.nonPromotion.promotionAllowed, false);
+  assert.throws(
+    () => createFineTuningCandidate({
+      ...phase5FineTuningEnvelope("fine-tuning-p6-callback"),
+      candidateId: "candidate-callback",
+      tenantId: "tenant-a",
+      workspaceId: "workspace-a",
+      datasetManifestRef: "audit://dataset/manifest-callback",
+      datasetChecksum: "b".repeat(64),
+      consentRef: "audit://dataset/consent-callback",
+      baselineRef: "audit://evaluation/baseline-callback",
+      heldOutRef: "audit://evaluation/held-out-callback",
+      isolated: true,
+      callerScope: { tenantId: "tenant-a", workspaceId: "workspace-a" },
+      tenantAllowlist: ["tenant-a"],
+      callbackUrl: "https://example.invalid/callback",
+    }),
+    /unsupported field/,
   );
 });
