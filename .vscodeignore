@@ -1,0 +1,12 @@
+.git/**
+.gitattributes
+.gitignore
+.vscode/**
+.vscodeignore
+docs/**
+scripts/**
+src/*.mjs
+test/**
+node_modules/**
+package-lock.json
+**/*.vsix

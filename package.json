@@ -1,0 +1,47 @@
+{
+  "name": "aro-evolution-for-copilot",
+  "displayName": "Aro Evolution for Copilot",
+  "description": "Read-only, permanently inactive extension shell for Aro Evolution governance inspection.",
+  "version": "0.1.0",
+  "private": true,
+  "publisher": "UtopikPrompt",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/UtopikPrompt/aro-evolution-for-copilot.git"
+  },
+  "license": "UNLICENSED",
+  "engines": {
+    "vscode": "^1.95.0"
+  },
+  "categories": [
+    "Other"
+  ],
+  "main": "./src/extension.js",
+  "activationEvents": [
+    "onStartupFinished"
+  ],
+  "contributes": {
+    "commands": [
+      {
+        "command": "aro-evolution.showStatus",
+        "title": "Aro Evolution: Show Status"
+      },
+      {
+        "command": "aro-evolution.inspectProposals",
+        "title": "Aro Evolution: Inspect Proposals"
+      },
+      {
+        "command": "aro-evolution.runHealthCheck",
+        "title": "Aro Evolution: Run Health Check"
+      }
+    ]
+  },
+  "scripts": {
+    "test": "node --test test/*.test.mjs",
+    "lint": "node scripts/validate.mjs",
+    "package": "vsce package --out aro-evolution-for-copilot-0.1.0.vsix"
+  },
+  "devDependencies": {
+    "@vscode/vsce": "3.6.2"
+  }
+}

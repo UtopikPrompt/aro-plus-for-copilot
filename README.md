@@ -37,3 +37,13 @@ kill-switch rehearsal without live activation or external effect. Overall
 production activation remains NO-GO. `@SteeveGL` has recorded
 conversation-attributed release-package approval for the candidate Phase 1-7
 scope; live production activation remains separately unauthorized.
+
+## P1 extension shell
+
+P1 adds a CommonJS `0.1.0` VS Code inspection shell with exactly three read-only
+commands. VS Code startup activation only registers those commands; Evolution
+remains permanently operationally inactive. Proposal inspection is bounded to
+five records, invalid proposals are logically quarantined, and no runtime
+integration with Aro Management, write, migration, repair, external call,
+persistence, or activation is provided. See
+`docs/p1-extension-shell.md` for the complete boundary.
