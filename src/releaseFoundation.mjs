@@ -5,6 +5,18 @@ import {
 } from "./governanceContracts.mjs";
 
 export const RELEASE_CONTRACT_VERSION = "1.0.0";
+export const CANDIDATE_DISPOSITIONS = Object.freeze([
+  "eligible",
+  "rejected",
+  "superseded",
+  "withdrawn",
+]);
+export const CANDIDATE_DISPOSITION_TRANSITIONS = Object.freeze({
+  eligible: "rejected",
+  rejected: "superseded",
+  superseded: "withdrawn",
+  withdrawn: null,
+});
 export const TRUST_MAX_DAYS = 180;
 export const REVALIDATION_DAYS = 30;
 export const CANARY_DURATION_HOURS = 24;
@@ -84,6 +96,169 @@ function scope(input, role = "evolution-producer") {
   for (const field of fields) text(input[field], field);
   if (input.actorRole !== role) throw new TypeError(`actorRole must be ${role}`);
   return Object.fromEntries(fields.map((field) => [field, input[field]]));
+}
+
+function candidateDecision(actor, disposition, context, sequence, previousState) {
+  return {
+    sequence,
+    previousState,
+    state: disposition,
+    disposition,
+    actorId: text(actor.actorId, "actorId"),
+    actorRole: text(actor.actorRole, "actorRole"),
+    requestId: text(actor.requestId, "requestId"),
+    decisionRef: auditRef(context.decisionRef, "decisionRef"),
+    rationale: text(context.rationale, "rationale"),
+    timestamp: text(context.timestamp, "timestamp"),
+  };
+}
+
+function candidateChecksum(record) {
+  return digest({
+    ...record,
+    recordChecksum: undefined,
+  });
+}
+
+function assertCandidateDisposition(record) {
+  if (!isRecord(record) || record.contractVersion !== RELEASE_CONTRACT_VERSION) {
+    throw new TypeError(`Candidate disposition contractVersion must be ${RELEASE_CONTRACT_VERSION}`);
+  }
+  scope(record);
+  if (!CANDIDATE_DISPOSITIONS.includes(record.state)
+      || record.disposition !== record.state) {
+    throw new TypeError(`Unsupported candidate disposition: ${record.disposition}`);
+  }
+  if (record.activationAuthority !== "Aro Management"
+      || record.executionRequested !== false
+      || record.liveMutation !== false) {
+    throw new TypeError("Candidate disposition must remain candidate-only evidence");
+  }
+  if (!sha256(record.recordChecksum)
+      || record.recordChecksum !== candidateChecksum(record)) {
+    throw new TypeError("Candidate disposition integrity failed");
+  }
+  text(record.releaseId, "releaseId");
+  if (!sha256(record.payloadDigest) || !sha256(record.bundleChecksum)) {
+    throw new TypeError("Candidate release digests and checksums must be SHA-256");
+  }
+  const previous = record.previousSnapshot;
+  if (!isRecord(previous)
+      || !text(previous.snapshotId, "previousSnapshot.snapshotId")
+      || !sha256(previous.checksum)
+      || !sha256(previous.lineageChecksum)) {
+    throw new TypeError("Previous snapshot identity, content, and lineage checksums are required");
+  }
+  if (!Array.isArray(record.records) || record.records.length === 0
+      || !record.records.every((entry, index) =>
+        isRecord(entry)
+        && entry.sequence === index
+        && CANDIDATE_DISPOSITIONS.includes(entry.state)
+        && entry.disposition === entry.state
+        && entry.actorRole === "evolution-producer"
+        && entry.previousState === (index === 0 ? null : record.records[index - 1].state))
+      || record.records[0].state !== "eligible"
+      || record.records.at(-1).state !== record.state
+      || record.records.at(-1).actorId !== record.actorId
+      || record.records.at(-1).actorRole !== record.actorRole
+      || record.records.at(-1).requestId !== record.requestId
+      || record.records.at(-1).decisionRef !== record.decisionRef
+      || record.records.at(-1).rationale !== record.rationale
+      || record.records.at(-1).timestamp !== record.timestamp) {
+    throw new TypeError("Candidate disposition record history is incomplete or invalid");
+  }
+  for (let index = 1; index < record.records.length; index += 1) {
+    if (CANDIDATE_DISPOSITION_TRANSITIONS[record.records[index - 1].state]
+        !== record.records[index].state) {
+      throw new TypeError("Candidate disposition transition skipped or moved backward");
+    }
+  }
+  for (const entry of record.records) {
+    candidateDecision(entry, entry.state, entry, entry.sequence, entry.previousState);
+  }
+  return record;
+}
+
+export function createCandidateDisposition(input = {}) {
+  if (input.contractVersion !== RELEASE_CONTRACT_VERSION) {
+    throw new TypeError(`Candidate disposition contractVersion must be ${RELEASE_CONTRACT_VERSION}`);
+  }
+  const envelope = scope(input);
+  if (input.activationAuthority !== undefined
+      && input.activationAuthority !== "Aro Management") {
+    throw new TypeError("Candidate disposition activationAuthority must be Aro Management");
+  }
+  if (input.executionRequested !== undefined && input.executionRequested !== false) {
+    throw new TypeError("Candidate dispositions may not request execution");
+  }
+  if (input.liveMutation !== undefined && input.liveMutation !== false) {
+    throw new TypeError("Candidate dispositions may not mutate live state");
+  }
+  const decision = candidateDecision(envelope, "eligible", input, 0, null);
+  const record = {
+    contractVersion: RELEASE_CONTRACT_VERSION,
+    ...envelope,
+    releaseId: text(input.releaseId, "releaseId"),
+    payloadDigest: text(input.payloadDigest, "payloadDigest").toLowerCase(),
+    bundleChecksum: text(input.bundleChecksum, "bundleChecksum").toLowerCase(),
+    previousSnapshot: {
+      snapshotId: text(input.previousSnapshot?.snapshotId, "previousSnapshot.snapshotId"),
+      checksum: text(input.previousSnapshot?.checksum, "previousSnapshot.checksum").toLowerCase(),
+      lineageChecksum: text(
+        input.previousSnapshot?.lineageChecksum,
+        "previousSnapshot.lineageChecksum",
+      ).toLowerCase(),
+    },
+    state: "eligible",
+    disposition: "eligible",
+    decisionRef: decision.decisionRef,
+    rationale: decision.rationale,
+    timestamp: decision.timestamp,
+    records: [decision],
+    activationAuthority: "Aro Management",
+    executionRequested: false,
+    liveMutation: false,
+  };
+  record.recordChecksum = candidateChecksum(record);
+  return freezeDeep(assertCandidateDisposition(record));
+}
+
+export function transitionCandidateDisposition(record, nextState, actorContext) {
+  assertCandidateDisposition(record);
+  if (!CANDIDATE_DISPOSITIONS.includes(nextState)) {
+    throw new TypeError(`Unsupported candidate disposition: ${nextState}`);
+  }
+  if (CANDIDATE_DISPOSITION_TRANSITIONS[record.state] !== nextState) {
+    throw new TypeError(
+      `Candidate disposition transition skipped or moved backward: ${record.state} -> ${nextState}`,
+    );
+  }
+  const actor = scope(actorContext);
+  if (actor.tenantId !== record.tenantId
+      || actor.workspaceId !== record.workspaceId
+      || actor.environmentId !== record.environmentId) {
+    throw new TypeError("Candidate disposition transition scope mismatch");
+  }
+  const decision = candidateDecision(
+    actor,
+    nextState,
+    actorContext,
+    record.records.length,
+    record.state,
+  );
+  const transitioned = {
+    ...record,
+    ...actor,
+    state: nextState,
+    disposition: nextState,
+    decisionRef: decision.decisionRef,
+    rationale: decision.rationale,
+    timestamp: decision.timestamp,
+    records: [...record.records, decision],
+  };
+  delete transitioned.recordChecksum;
+  transitioned.recordChecksum = candidateChecksum(transitioned);
+  return freezeDeep(assertCandidateDisposition(transitioned));
 }
 
 export function createSignedReleaseBundle(input = {}) {

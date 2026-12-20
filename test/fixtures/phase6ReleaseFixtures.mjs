@@ -1,6 +1,7 @@
 import { createHash } from "node:crypto";
 import {
   canonicalJson,
+  createCandidateDisposition,
   createCanaryCohort,
   createDriftRecord,
   createKillSwitchState,
@@ -176,6 +177,17 @@ export function createPhase6ReleaseFixtures() {
     authorization,
     signature,
   });
+  const candidateDisposition = createCandidateDisposition({
+    contractVersion: "1.0.0",
+    ...scope,
+    releaseId: release.releaseId,
+    payloadDigest: release.payloadDigest,
+    bundleChecksum: release.bundleChecksum,
+    previousSnapshot: release.previousSnapshot,
+    decisionRef: "audit://decision/candidate-release-001",
+    rationale: "Candidate release evidence is complete and remains inactive.",
+    timestamp: "2026-12-19T20:06:00.000Z",
+  });
   const snapshot = createSnapshotLineage({
     ...scope,
     snapshotId: "snapshot-000",
@@ -243,6 +255,7 @@ export function createPhase6ReleaseFixtures() {
   });
   return {
     release,
+    candidateDisposition,
     snapshot,
     cohort,
     telemetry,

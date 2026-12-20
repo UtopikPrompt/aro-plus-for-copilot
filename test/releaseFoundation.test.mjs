@@ -3,6 +3,7 @@ import { createHash } from "node:crypto";
 import test from "node:test";
 import {
   canonicalJson,
+  createCandidateDisposition,
   createCanaryCohort,
   createDriftRecord,
   createKillSwitchState,
@@ -11,6 +12,7 @@ import {
   createSnapshotLineage,
   createTelemetryRecord,
   operationBlockedByKillSwitch,
+  transitionCandidateDisposition,
   transitionKillSwitchState,
   transitionReleaseState,
 } from "../src/releaseFoundation.mjs";
@@ -24,9 +26,98 @@ test("Phase 6 fixtures are immutable and candidate-only", () => {
   assert.equal(fixtures.rollback.liveMutation, false);
   assert.ok(Object.isFrozen(fixtures.release));
   assert.ok(Object.isFrozen(fixtures.release.signature));
+  assert.equal(fixtures.candidateDisposition.state, "eligible");
+  assert.equal(
+    fixtures.candidateDisposition.decisionRef,
+    fixtures.candidateDisposition.records[0].decisionRef,
+  );
+  assert.equal(fixtures.candidateDisposition.activationAuthority, "Aro Management");
+  assert.equal(fixtures.candidateDisposition.executionRequested, false);
+  assert.equal(fixtures.candidateDisposition.liveMutation, false);
+  assert.ok(Object.isFrozen(fixtures.candidateDisposition));
   assert.throws(() => {
     fixtures.release.state = "executed";
   }, TypeError);
+});
+
+test("candidate dispositions append immutable forward-only evidence", () => {
+  const fixtures = createPhase6ReleaseFixtures();
+  const original = fixtures.candidateDisposition;
+  const rejected = transitionCandidateDisposition(original, "rejected", {
+    tenantId: original.tenantId,
+    workspaceId: original.workspaceId,
+    environmentId: original.environmentId,
+    actorId: "evolution-producer-002",
+    actorRole: "evolution-producer",
+    requestId: "disposition-request-002",
+    decisionRef: "audit://decision/candidate-release-001/rejected",
+    rationale: "Candidate evidence does not satisfy the release gate.",
+    timestamp: "2026-12-19T20:07:00.000Z",
+  });
+  const superseded = transitionCandidateDisposition(rejected, "superseded", {
+    ...rejected,
+    actorId: "evolution-producer-003",
+    requestId: "disposition-request-003",
+    decisionRef: "audit://decision/candidate-release-001/superseded",
+    rationale: "A later candidate replaced this release.",
+    timestamp: "2026-12-19T20:08:00.000Z",
+  });
+  const withdrawn = transitionCandidateDisposition(superseded, "withdrawn", {
+    ...superseded,
+    actorId: "evolution-producer-004",
+    requestId: "disposition-request-004",
+    decisionRef: "audit://decision/candidate-release-001/withdrawn",
+    rationale: "The superseded candidate evidence is withdrawn.",
+    timestamp: "2026-12-19T20:09:00.000Z",
+  });
+  assert.equal(original.state, "eligible");
+  assert.equal(original.records.length, 1);
+  assert.equal(withdrawn.disposition, "withdrawn");
+  assert.equal(withdrawn.decisionRef, "audit://decision/candidate-release-001/withdrawn");
+  assert.equal(withdrawn.records.length, 4);
+  assert.deepEqual(withdrawn.records.map(({ state }) => state), [
+    "eligible", "rejected", "superseded", "withdrawn",
+  ]);
+  assert.ok(Object.isFrozen(withdrawn.records));
+  assert.ok(Object.isFrozen(withdrawn.records[3]));
+  assert.throws(() => transitionCandidateDisposition(
+    original, "superseded", original,
+  ), /skipped or moved backward/);
+  assert.throws(() => transitionCandidateDisposition(
+    rejected, "eligible", rejected,
+  ), /skipped or moved backward/);
+  assert.throws(() => transitionCandidateDisposition(
+    { ...original, rationale: "tampered" }, "rejected", original,
+  ), /integrity failed/);
+  assert.throws(() => transitionCandidateDisposition(original, "rejected", {
+    ...original,
+    tenantId: "tenant.other",
+  }), /scope mismatch/);
+});
+
+test("candidate disposition requires exact release and snapshot evidence", () => {
+  const fixtures = createPhase6ReleaseFixtures();
+  const valid = fixtures.candidateDisposition;
+  assert.throws(() => createCandidateDisposition({
+    ...valid,
+    contractVersion: "1.1.0",
+  }), /contractVersion/);
+  assert.throws(() => createCandidateDisposition({
+    ...valid,
+    previousSnapshot: {
+      ...valid.previousSnapshot,
+      lineageChecksum: "not-a-checksum",
+    },
+    decisionRef: valid.records[0].decisionRef,
+    rationale: valid.records[0].rationale,
+    timestamp: valid.records[0].timestamp,
+  }), /content, and lineage checksums/);
+  assert.throws(() => createCandidateDisposition({
+    ...valid,
+    executionRequested: true,
+  }), /may not request execution/);
+  assert.equal(valid.records[0].decisionRef, "audit://decision/candidate-release-001");
+  assert.match(valid.recordChecksum, /^[a-f0-9]{64}$/);
 });
 
 test("release and snapshot lineage are checksum bound", () => {
