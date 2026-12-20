@@ -18,6 +18,18 @@ export const PROPOSAL_TRANSITIONS = Object.freeze({
   expired: [],
 });
 
+export const PROPOSAL_MIGRATION_RECORD = Object.freeze({
+  removedAutomaticProposalPromotion: true,
+  removedDirectMutation: true,
+  removedCompatibilityFallback: true,
+  approvalOwner: "Aro Management",
+  proposalOwner: "Aro Evolution",
+  activationOwner: "Aro Management",
+  humanApprovalRequired: true,
+  activationApprovalRequired: true,
+  liveMutation: false,
+});
+
 function isNonEmptyString(value) {
   return typeof value === "string" && value.trim().length > 0;
 }
@@ -163,4 +175,60 @@ export function transitionProposalRecord(record, nextState, context = {}) {
     transitioned.supersedesProposalId = context.supersedesProposalId;
   }
   return validateProposalRecord(transitioned);
+}
+
+export function createProposalApprovalRequest(record, input = {}) {
+  validateProposalRecord(record);
+  if (record.state !== "pendingApproval") {
+    throw new TypeError("Human approval request requires pendingApproval proposal state");
+  }
+  if (input.tenantId !== record.tenantId || input.workspaceId !== record.workspaceId) {
+    throw new TypeError("Approval request scope mismatch");
+  }
+  if (!isNonEmptyString(input.approvalRequestId) || !isNonEmptyString(input.actorId)
+    || input.actorRole !== "management-human-approval") {
+    throw new TypeError("Approval request requires authenticated Management human-approval context");
+  }
+  return {
+    contractVersion: "1.0.0",
+    tenantId: record.tenantId,
+    workspaceId: record.workspaceId,
+    proposalId: record.proposalId,
+    approvalRequestId: input.approvalRequestId,
+    requestId: record.requestId,
+    actorId: input.actorId,
+    actorRole: "management-human-approval",
+    state: "pending",
+    humanApprovalRequired: true,
+    implementationApproval: true,
+    activationApproval: false,
+  };
+}
+
+export function validateProposalExternalApprovalHook(record, approval) {
+  validateProposalRecord(record);
+  if (!approval || typeof approval !== "object") {
+    throw new TypeError("External human approval is required");
+  }
+  if (approval.tenantId !== record.tenantId || approval.workspaceId !== record.workspaceId
+    || approval.proposalId !== record.proposalId) {
+    throw new TypeError("External approval scope mismatch");
+  }
+  if (approval.state !== "approved"
+    || approval.actorRole !== "human-approver"
+    || !isNonEmptyString(approval.actorId)
+    || approval.identityProofStatus !== "not-provided") {
+    throw new TypeError("External approval hook is not an implementation approval");
+  }
+  if (approval.implementationApproval !== true || approval.activationApproval !== false) {
+    throw new TypeError("Phase 3 approval hook permits implementation only, never activation");
+  }
+  return {
+    approved: true,
+    proposalId: record.proposalId,
+    tenantId: record.tenantId,
+    workspaceId: record.workspaceId,
+    implementationApproval: true,
+    activationApproval: false,
+  };
 }

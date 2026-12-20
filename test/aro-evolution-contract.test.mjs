@@ -6,6 +6,9 @@ import {
   transitionProposalRecord,
   validateProposalRecord,
   PROPOSAL_TRANSITIONS,
+  PROPOSAL_MIGRATION_RECORD,
+  createProposalApprovalRequest,
+  validateProposalExternalApprovalHook,
 } from "../src/proposalRecords.mjs";
 import { createMcpBroker, MCP_DEFAULT_POLICY } from "../src/mcpBroker.mjs";
 import {
@@ -268,6 +271,79 @@ test("proposal approval and application states are not available in candidate-on
     () => transitionProposalRecord(pending, "applied"),
     /Unsupported proposal state/,
   );
+});
+
+test("Phase 3 human approval hook is proposal-only and cannot activate", () => {
+  const proposal = createProposalRecord({
+    tenantId: "tenant.example",
+    workspaceId: "workspace.alpha",
+    actorId: "evolution-agent-001",
+    actorRole: "evolution-producer",
+    requestId: "proposal-request-approval-hook",
+    proposalId: "proposal-approval-hook",
+    diffRef: "audit://diff/proposal-approval-hook",
+    evidenceRefs: ["audit://judge/preflight-approval-hook"],
+    risk: "medium",
+    expiresAt: "2026-12-26T17:01:31Z",
+  });
+  const validated = transitionProposalRecord(proposal, "validated", {
+    actorId: "evolution-agent-001",
+    actorRole: "evolution-producer",
+    tenantId: "tenant.example",
+    workspaceId: "workspace.alpha",
+  });
+  const pending = transitionProposalRecord(validated, "pendingApproval", {
+    actorId: "evolution-agent-001",
+    actorRole: "evolution-producer",
+    tenantId: "tenant.example",
+    workspaceId: "workspace.alpha",
+  });
+  const request = createProposalApprovalRequest(pending, {
+    tenantId: "tenant.example",
+    workspaceId: "workspace.alpha",
+    approvalRequestId: "approval-request-phase3",
+    actorId: "management-human-owner",
+    actorRole: "management-human-approval",
+  });
+  assert.equal(request.state, "pending");
+  assert.equal(request.implementationApproval, true);
+  assert.equal(request.activationApproval, false);
+  assert.deepEqual(validateProposalExternalApprovalHook(pending, {
+    tenantId: "tenant.example",
+    workspaceId: "workspace.alpha",
+    proposalId: "proposal-approval-hook",
+    approvalId: "approval-phase3",
+    actorId: "@SteeveGL",
+    actorRole: "human-approver",
+    identityProofStatus: "not-provided",
+    state: "approved",
+    implementationApproval: true,
+    activationApproval: false,
+  }), {
+    approved: true,
+    proposalId: "proposal-approval-hook",
+    tenantId: "tenant.example",
+    workspaceId: "workspace.alpha",
+    implementationApproval: true,
+    activationApproval: false,
+  });
+  assert.throws(
+    () => validateProposalExternalApprovalHook(pending, {
+      tenantId: "tenant.example",
+      workspaceId: "workspace.alpha",
+      proposalId: "proposal-approval-hook",
+      actorId: "@SteeveGL",
+      actorRole: "human-approver",
+      identityProofStatus: "not-provided",
+      state: "approved",
+      implementationApproval: true,
+      activationApproval: true,
+    }),
+    /never activation/,
+  );
+  assert.equal(PROPOSAL_MIGRATION_RECORD.removedAutomaticProposalPromotion, true);
+  assert.equal(PROPOSAL_MIGRATION_RECORD.removedDirectMutation, true);
+  assert.equal(PROPOSAL_MIGRATION_RECORD.liveMutation, false);
 });
 
 test("Phase 4 MCP broker is default-deny, scoped, bounded, and audited", async () => {
