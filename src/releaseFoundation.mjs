@@ -1,4 +1,8 @@
 import { createHash } from "node:crypto";
+import {
+  assertCanonicalScope,
+  isCompatibleContractVersion,
+} from "./governanceContracts.mjs";
 
 export const RELEASE_CONTRACT_VERSION = "1.0.0";
 export const TRUST_MAX_DAYS = 180;
@@ -68,7 +72,15 @@ function copyRecord(value) {
 
 function scope(input, role = "evolution-producer") {
   if (!isRecord(input)) throw new TypeError("Release foundation input is required");
-  const fields = ["tenantId", "workspaceId", "actorId", "actorRole", "requestId"];
+  assertCanonicalScope(input, "Release foundation", { requestIdentity: true });
+  const fields = [
+    "tenantId",
+    "workspaceId",
+    "environmentId",
+    "actorId",
+    "actorRole",
+    "requestId",
+  ];
   for (const field of fields) text(input[field], field);
   if (input.actorRole !== role) throw new TypeError(`actorRole must be ${role}`);
   return Object.fromEntries(fields.map((field) => [field, input[field]]));
@@ -160,12 +172,13 @@ export function createSignedReleaseBundle(input = {}) {
 }
 
 export function transitionReleaseState(release, nextState, actorContext) {
-  if (!release || release.contractVersion !== RELEASE_CONTRACT_VERSION ||
+  if (!release || !isCompatibleContractVersion(release.contractVersion) ||
       release.state !== "signed") {
     throw new TypeError("Only a signed release may transition");
   }
   const actor = scope(actorContext);
   if (actor.tenantId !== release.tenantId || actor.workspaceId !== release.workspaceId
+      || actor.environmentId !== release.environmentId
       || actor.actorId !== release.actorId) {
     throw new TypeError("Release transition scope mismatch");
   }

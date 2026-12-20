@@ -1,3 +1,5 @@
+import { normalizeCatalogTopK } from "./governanceContracts.mjs";
+
 const DEFAULT_RETRY_COUNT = 2;
 const DEFAULT_TIMEOUT_MS = 30_000;
 const DEFAULT_MAX_CONCURRENT = 4;
@@ -339,11 +341,9 @@ export function createMcpBroker(input = {}) {
       actorRole: input.actorRole,
       requestId: input.requestId,
     }, scope);
-    if (input.topK !== undefined &&
-        (!Number.isInteger(input.topK) || input.topK <= 0 || input.topK > 100)) {
-      throw new TypeError("MCP catalog topK must be bounded between 1 and 100");
-    }
-    const limit = input.topK ?? 50;
+    const catalogTopK = normalizeCatalogTopK(input.topK);
+    const requestedTopK = catalogTopK.requestedTopK;
+    const limit = catalogTopK.effectiveTopK;
     auditEntry({
       event: "mcp.catalog.list",
       outcome: "success",
@@ -351,8 +351,15 @@ export function createMcpBroker(input = {}) {
       actorRole: input.actorRole,
       requestId: input.requestId,
       resultCount: Math.min(limit, allowlist.length),
+      ...(requestedTopK > 5
+        ? {
+          warning: "legacy-top-k-clamped",
+          requestedTopK,
+          effectiveTopK: limit,
+        }
+        : {}),
     });
-    return Object.freeze(allowlist.slice(0, limit).map((entry) =>
+    const result = allowlist.slice(0, limit).map((entry) =>
       Object.freeze({
         serverId: entry.serverId,
         toolName: entry.toolName,
@@ -361,7 +368,15 @@ export function createMcpBroker(input = {}) {
         tls: entry.tls,
         inboundListener: false,
         credentialRef: entry.secretRef ? "opaque" : null,
-      })));
+      }));
+    Object.defineProperties(result, {
+      topK: { value: limit, enumerable: true },
+      migrationWarning: {
+        value: catalogTopK.migrationWarning,
+        enumerable: true,
+      },
+    });
+    return Object.freeze(result);
   }
 
   function getCatalogResource(input = {}) {

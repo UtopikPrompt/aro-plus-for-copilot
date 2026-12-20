@@ -3,7 +3,7 @@ import test from "node:test";
 import { readFile } from "node:fs/promises";
 import {
   createProposalRecord,
-  transitionProposalRecord,
+  transitionProposalRecord as rawTransitionProposalRecord,
   validateProposalRecord,
   PROPOSAL_TRANSITIONS,
   PROPOSAL_MIGRATION_RECORD,
@@ -11,6 +11,10 @@ import {
   validateProposalExternalApprovalHook,
 } from "../src/proposalRecords.mjs";
 import { createMcpBroker, MCP_DEFAULT_POLICY } from "../src/mcpBroker.mjs";
+import {
+  transitionContractLifecycle,
+  CONTRACT_LIFECYCLE_STATES,
+} from "../src/governanceContracts.mjs";
 import {
   createWorkspaceMemory,
   MEMORY_DEFAULT_POLICY,
@@ -25,6 +29,13 @@ import {
 } from "../src/fineTuningCandidates.mjs";
 
 const docs = new URL("../docs/", import.meta.url);
+
+function transitionProposalRecord(record, nextState, context = {}) {
+  return rawTransitionProposalRecord(record, nextState, {
+    requestId: record.requestId,
+    ...context,
+  });
+}
 
 async function readDoc(name) {
   return readFile(new URL(name, docs), "utf8");
@@ -86,7 +97,8 @@ test("Phase 1 authority contract preserves Management and Evolution domains", as
   assert.match(markdown, /Runtime identity \| Aro Management/);
   assert.match(markdown, /Knowledge exchange \| Aro Evolution/);
   assert.match(markdown, /Credentials, fine-tuning artifacts, and memory content are excluded/);
-  assert.match(markdown, /Management may not create or approve a proposal/);
+  assert.match(markdown, /Management may not create a proposal or own its approval-state transition/);
+  assert.match(markdown, /Evolution.*record.*approval decision[\s\S]*never.*grant/i);
 });
 
 test("integration contract examples have the required envelope shape", async () => {
@@ -173,11 +185,10 @@ test("proposal and approval transitions enforce authority boundaries", async () 
   assert.match(markdown, /draft --> validated/);
   assert.match(markdown, /pending --> approved/);
   assert.match(markdown, /approved --> expired/);
-  assert.match(markdown, /proposal creation belongs exclusively to Evolution/);
-  assert.match(markdown, /Management may not create or approve a proposal/);
-  assert.match(markdown, /Management may not apply[\s\S]*it/);
-  assert.match(markdown, /Evolution may prepare a proposal but may never grant or record approval/);
-  assert.match(markdown, /only approval record Management may retain is evidence of an externally[\s\S]*authorized human decision/);
+  assert.match(markdown, /Proposal creation and approval-state transitions belong exclusively to\s+Evolution/);
+  assert.match(markdown, /Management may not create a proposal or own its approval-state transitions/);
+  assert.match(markdown, /Evolution records the exact external human decision but never grants that/);
+  assert.match(markdown, /Management owns digest-bound validated live application and restore[\s\S]*evidence/);
 });
 
 test("Evolution remains unavailable and cannot dispatch or activate", async () => {
@@ -203,6 +214,7 @@ test("proposal records validate scope, evidence, and governed transitions", () =
   const proposal = createProposalRecord({
     tenantId: "tenant.example",
     workspaceId: "workspace.alpha",
+    environmentId: "environment.alpha",
     actorId: "evolution-agent-001",
     actorRole: "evolution-producer",
     requestId: "proposal-request-001",
@@ -228,6 +240,7 @@ test("proposal records validate scope, evidence, and governed transitions", () =
     actorRole: "evolution-producer",
     tenantId: "tenant.example",
     workspaceId: "workspace.alpha",
+    environmentId: "environment.alpha",
     reason: "contract validation passed",
     evidenceRef: "audit://validation/proposal-001",
   });
@@ -235,11 +248,22 @@ test("proposal records validate scope, evidence, and governed transitions", () =
   assert.ok(validated.evidenceRefs.includes("audit://validation/proposal-001"));
   assert.ok(PROPOSAL_TRANSITIONS.validated.includes("pendingApproval"));
   assert.throws(
+    () => rawTransitionProposalRecord(validated, "pendingApproval", {
+      actorId: "evolution-agent-001",
+      actorRole: "evolution-producer",
+      tenantId: validated.tenantId,
+      workspaceId: validated.workspaceId,
+      environmentId: validated.environmentId,
+    }),
+    /requestId is required/,
+  );
+  assert.throws(
     () => transitionProposalRecord(proposal, "applied", {
       actorId: "evolution-agent-001",
       actorRole: "evolution-producer",
       tenantId: "tenant.example",
       workspaceId: "workspace.alpha",
+      environmentId: "environment.alpha",
     }),
     /Unsupported proposal state/,
   );
@@ -247,6 +271,7 @@ test("proposal records validate scope, evidence, and governed transitions", () =
     () => createProposalRecord({
       tenantId: "tenant.example",
       workspaceId: "workspace.alpha",
+        environmentId: "environment.alpha",
       actorId: "evolution-agent-002",
       actorRole: "evolution-producer",
       requestId: "proposal-request-002",
@@ -260,10 +285,11 @@ test("proposal records validate scope, evidence, and governed transitions", () =
   );
 });
 
-test("proposal approval and application states are not available in candidate-only foundations", () => {
+test("proposal approval records remain Evolution-owned and reject live state transitions", () => {
   const proposal = createProposalRecord({
     tenantId: "tenant.example",
     workspaceId: "workspace.alpha",
+    environmentId: "environment.alpha",
     actorId: "evolution-agent-001",
     actorRole: "evolution-producer",
     requestId: "proposal-request-security",
@@ -278,21 +304,88 @@ test("proposal approval and application states are not available in candidate-on
     actorRole: "evolution-producer",
     tenantId: "tenant.example",
     workspaceId: "workspace.alpha",
+    environmentId: "environment.alpha",
   });
   const pending = transitionProposalRecord(validated, "pendingApproval", {
     actorId: "evolution-agent-001",
     actorRole: "evolution-producer",
     tenantId: "tenant.example",
     workspaceId: "workspace.alpha",
+    environmentId: "environment.alpha",
   });
 
   assert.throws(
     () => transitionProposalRecord(pending, "approved"),
-    /Unsupported proposal state/,
+    /tenantId is required/,
   );
   assert.throws(
     () => transitionProposalRecord(pending, "applied"),
     /Unsupported proposal state/,
+  );
+  const approved = transitionProposalRecord(pending, "approved", {
+    tenantId: "tenant.example",
+    workspaceId: "workspace.alpha",
+    environmentId: "environment.alpha",
+    actorId: "human-approver-001",
+    actorRole: "human-approver",
+    decisionRef: "audit://decision/proposal-security",
+  });
+  assert.equal(approved.state, "approved");
+  assert.throws(
+    () => transitionProposalRecord(approved, "applied", {
+      tenantId: "tenant.example",
+      workspaceId: "workspace.alpha",
+      environmentId: "environment.alpha",
+      actorId: "management-validator-001",
+      actorRole: "management-validator",
+      decisionRef: "audit://application/proposal-security",
+    }),
+    /Unsupported proposal state/,
+  );
+});
+
+test("contract lifecycle is exact, forward-only, and version-compatible", () => {
+  assert.deepEqual(CONTRACT_LIFECYCLE_STATES, [
+    "announced", "compatible", "restricted", "retired", "withdrawn",
+  ]);
+  const announced = {
+    tenantId: "tenant.example",
+    workspaceId: "workspace.alpha",
+    environmentId: "environment.alpha",
+    requestId: "contract-request-001",
+    actorId: "management-validator-001",
+    actorRole: "management-validator",
+    contractVersion: "1.1.0",
+    contractId: "catalog-contract",
+    state: "announced",
+    auditRef: "audit://contract/catalog-announced",
+    compatibility: "preserved",
+  };
+  const context = {
+    tenantId: "tenant.example",
+    workspaceId: "workspace.alpha",
+    environmentId: "environment.alpha",
+    requestId: announced.requestId,
+    actorId: "management-validator-001",
+    actorRole: "management-validator",
+    decisionRef: "audit://contract/compatible",
+  };
+  assert.equal(transitionContractLifecycle(
+    announced,
+    "compatible",
+    context,
+  ).state, "compatible");
+  assert.throws(
+    () => transitionContractLifecycle(announced, "restricted", context),
+    /Invalid contract lifecycle transition/,
+  );
+  assert.throws(
+    () => transitionContractLifecycle(
+      { ...announced, contractVersion: "2.0.0" },
+      "compatible",
+      context,
+    ),
+    /lifecycle is invalid/,
   );
 });
 
@@ -300,6 +393,7 @@ test("Phase 3 human approval hook is proposal-only and cannot activate", () => {
   const proposal = createProposalRecord({
     tenantId: "tenant.example",
     workspaceId: "workspace.alpha",
+    environmentId: "environment.alpha",
     actorId: "evolution-agent-001",
     actorRole: "evolution-producer",
     requestId: "proposal-request-approval-hook",
@@ -309,21 +403,25 @@ test("Phase 3 human approval hook is proposal-only and cannot activate", () => {
     risk: "medium",
     expiresAt: "2026-12-26T17:01:31Z",
   });
+
   const validated = transitionProposalRecord(proposal, "validated", {
     actorId: "evolution-agent-001",
     actorRole: "evolution-producer",
     tenantId: "tenant.example",
     workspaceId: "workspace.alpha",
+    environmentId: "environment.alpha",
   });
   const pending = transitionProposalRecord(validated, "pendingApproval", {
     actorId: "evolution-agent-001",
     actorRole: "evolution-producer",
     tenantId: "tenant.example",
     workspaceId: "workspace.alpha",
+    environmentId: "environment.alpha",
   });
   const request = createProposalApprovalRequest(pending, {
     tenantId: "tenant.example",
     workspaceId: "workspace.alpha",
+    environmentId: "environment.alpha",
     approvalRequestId: "approval-request-phase3",
     actorId: "management-human-owner",
     actorRole: "management-human-approval",
@@ -334,7 +432,10 @@ test("Phase 3 human approval hook is proposal-only and cannot activate", () => {
   assert.deepEqual(validateProposalExternalApprovalHook(pending, {
     tenantId: "tenant.example",
     workspaceId: "workspace.alpha",
+    environmentId: "environment.alpha",
     proposalId: "proposal-approval-hook",
+    proposalDigest: pending.proposalDigest,
+    decisionRef: "audit://decision/approval-hook",
     approvalId: "approval-phase3",
     actorId: "@SteeveGL",
     actorRole: "human-approver",
@@ -354,7 +455,10 @@ test("Phase 3 human approval hook is proposal-only and cannot activate", () => {
     () => validateProposalExternalApprovalHook(pending, {
       tenantId: "tenant.example",
       workspaceId: "workspace.alpha",
+      environmentId: "environment.alpha",
       proposalId: "proposal-approval-hook",
+      proposalDigest: pending.proposalDigest,
+      decisionRef: "audit://decision/approval-hook-denied",
       actorId: "@SteeveGL",
       actorRole: "human-approver",
       identityProofStatus: "not-provided",
@@ -367,6 +471,8 @@ test("Phase 3 human approval hook is proposal-only and cannot activate", () => {
   assert.equal(PROPOSAL_MIGRATION_RECORD.removedAutomaticProposalPromotion, true);
   assert.equal(PROPOSAL_MIGRATION_RECORD.removedDirectMutation, true);
   assert.equal(PROPOSAL_MIGRATION_RECORD.liveMutation, false);
+  assert.equal(PROPOSAL_MIGRATION_RECORD.approvalOwner, "Aro Evolution");
+  assert.equal(PROPOSAL_MIGRATION_RECORD.approvalAuthority, "external-human");
 });
 
 test("Phase 4 MCP broker is default-deny, scoped, bounded, and audited", async () => {
@@ -435,14 +541,28 @@ test("Phase 4 MCP broker is default-deny, scoped, bounded, and audited", async (
   assert.equal(result.value, "ok");
   assert.equal(result.secretRef, "secret-ref:tenant-a.workspace-a.local-tools");
   assert.equal(JSON.stringify(broker.getAudit()).includes("password"), false);
-  assert.equal(broker.getCatalog({
+  const catalog = broker.getCatalog({
     tenantId: "tenant-a",
     workspaceId: "workspace-a",
     actorId: "evolution-mcp-001",
     actorRole: "evolution-mcp",
     requestId: "mcp-catalog-request",
     topK: 10,
-  }).length, 1);
+  });
+  assert.equal(catalog.length, 1);
+  assert.equal(catalog.topK, 5);
+  assert.equal(catalog.migrationWarning, "legacy-top-k-clamped");
+  assert.throws(
+    () => broker.getCatalog({
+      tenantId: "tenant-a",
+      workspaceId: "workspace-a",
+      actorId: "evolution-mcp-001",
+      actorRole: "evolution-mcp",
+      requestId: "mcp-catalog-request-invalid",
+      topK: 11,
+    }),
+    /bounded between 1 and 10/,
+  );
   assert.deepEqual(
     broker.getCatalogResource({
       tenantId: "tenant-a",

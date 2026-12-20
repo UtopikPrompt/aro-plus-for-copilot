@@ -1,3 +1,10 @@
+import {
+  assertCanonicalScope,
+  immutableDigest,
+  isAuditRef,
+  isCompatibleContractVersion,
+} from "./governanceContracts.mjs";
+
 export const PROPOSAL_STATES = Object.freeze([
   "draft",
   "validated",
@@ -6,13 +13,15 @@ export const PROPOSAL_STATES = Object.freeze([
   "rejected",
   "superseded",
   "expired",
+  "approved",
 ]);
 
 export const PROPOSAL_TRANSITIONS = Object.freeze({
   draft: ["validated", "blocked", "rejected", "superseded", "expired"],
   validated: ["blocked", "pendingApproval", "rejected", "superseded", "expired"],
   blocked: ["rejected", "superseded", "expired"],
-  pendingApproval: ["rejected", "superseded", "expired"],
+  pendingApproval: ["approved", "rejected", "superseded", "expired"],
+  approved: ["rejected", "superseded", "expired"],
   rejected: [],
   superseded: [],
   expired: [],
@@ -22,7 +31,8 @@ export const PROPOSAL_MIGRATION_RECORD = Object.freeze({
   removedAutomaticProposalPromotion: true,
   removedDirectMutation: true,
   removedCompatibilityFallback: true,
-  approvalOwner: "Aro Management",
+  approvalOwner: "Aro Evolution",
+  approvalAuthority: "external-human",
   proposalOwner: "Aro Evolution",
   activationOwner: "Aro Management",
   humanApprovalRequired: true,
@@ -35,28 +45,38 @@ function isNonEmptyString(value) {
 }
 
 function assertActorContext(record, context) {
+  assertCanonicalScope(context, "Proposal transition", { requestIdentity: true });
   if (!context || typeof context !== "object") {
     throw new TypeError("Proposal transition requires an authenticated actor context");
   }
-  for (const field of ["actorId", "actorRole", "tenantId", "workspaceId"]) {
+  for (const field of [
+    "actorId",
+    "actorRole",
+    "requestId",
+    "tenantId",
+    "workspaceId",
+    "environmentId",
+  ]) {
     if (!isNonEmptyString(context[field])) {
       throw new TypeError(`Proposal transition.${field} is required`);
     }
   }
   if (context.tenantId !== record.tenantId ||
-      context.workspaceId !== record.workspaceId) {
+      context.workspaceId !== record.workspaceId ||
+      context.environmentId !== record.environmentId ||
+      context.requestId !== record.requestId) {
     throw new TypeError("Proposal transition scope mismatch");
-  }
-  if (context.actorRole !== "evolution-producer") {
-    throw new TypeError("Unsupported proposal transition actor role");
   }
   return context;
 }
 
 function assertTransitionAuthority(record, nextState, context) {
   const actor = assertActorContext(record, context);
-  if (actor.actorRole !== "evolution-producer") {
-    throw new TypeError("Only Evolution may transition this proposal state");
+  const requiredRole = nextState === "approved"
+    ? "human-approver"
+    : "evolution-producer";
+  if (actor.actorRole !== requiredRole) {
+    throw new TypeError(`Proposal transition to ${nextState} requires ${requiredRole}`);
   }
 }
 
@@ -68,6 +88,7 @@ export function validateProposalRecord(record) {
     "contractVersion",
     "tenantId",
     "workspaceId",
+    "environmentId",
     "actorId",
     "actorRole",
     "requestId",
@@ -77,8 +98,8 @@ export function validateProposalRecord(record) {
       throw new TypeError(`Proposal.${field} is required`);
     }
   }
-  if (!/^\d+\.\d+\.\d+$/.test(record.contractVersion)) {
-    throw new TypeError("Proposal.contractVersion must be SemVer");
+  if (!isCompatibleContractVersion(record.contractVersion)) {
+    throw new TypeError("Proposal.contractVersion is unsupported");
   }
   if (!PROPOSAL_STATES.includes(record.state)) {
     throw new TypeError(`Unsupported proposal state: ${record.state}`);
@@ -101,6 +122,9 @@ export function validateProposalRecord(record) {
   }
   if (record.source !== "evolution") {
     throw new TypeError("Proposal.source must be evolution");
+  }
+  if (!/^[a-f0-9]{64}$/i.test(record.proposalDigest)) {
+    throw new TypeError("Proposal.proposalDigest must be a SHA-256 digest");
   }
 
   const forbidden = /(-----BEGIN|password|secret|credential|api[_-]?key|memoryContent|fineTune)/i;
@@ -125,6 +149,7 @@ export function createProposalRecord(input) {
     contractVersion: input.contractVersion ?? "1.0.0",
     tenantId: input.tenantId,
     workspaceId: input.workspaceId,
+    environmentId: input.environmentId,
     actorId: input.actorId,
     actorRole: "evolution-producer",
     requestId: input.requestId,
@@ -145,6 +170,7 @@ export function createProposalRecord(input) {
     },
   };
   if (input.supersedesProposalId) record.supersedesProposalId = input.supersedesProposalId;
+  record.proposalDigest = immutableDigest(record);
   return validateProposalRecord(record);
 }
 
@@ -157,9 +183,33 @@ export function transitionProposalRecord(record, nextState, context = {}) {
     throw new TypeError(`Invalid proposal transition: ${record.state} -> ${nextState}`);
   }
   assertTransitionAuthority(record, nextState, context);
+  if (record.proposalDigest !== immutableDigest({
+    ...record,
+    proposalDigest: undefined,
+    transitionReason: undefined,
+    transitionDecision: undefined,
+  })) {
+    throw new TypeError("Proposal digest does not bind the current proposal scope and content");
+  }
+  if (!isAuditRef(context.decisionRef)
+      && nextState === "approved") {
+    throw new TypeError("Governed proposal transition requires an audit decision reference");
+  }
   const transitioned = {
     ...record,
     state: nextState,
+    ...(context.decisionRef
+      ? {
+        transitionDecision: {
+          from: record.state,
+          to: nextState,
+          actorId: context.actorId,
+          actorRole: context.actorRole,
+          requestId: context.requestId,
+          decisionRef: context.decisionRef,
+        },
+      }
+      : {}),
   };
   if (context.reason) transitioned.transitionReason = context.reason;
   if (context.evidenceRef) {
@@ -174,6 +224,12 @@ export function transitionProposalRecord(record, nextState, context = {}) {
     }
     transitioned.supersedesProposalId = context.supersedesProposalId;
   }
+  transitioned.proposalDigest = immutableDigest({
+    ...transitioned,
+    proposalDigest: undefined,
+    transitionDecision: undefined,
+    transitionReason: undefined,
+  });
   return validateProposalRecord(transitioned);
 }
 
@@ -182,7 +238,8 @@ export function createProposalApprovalRequest(record, input = {}) {
   if (record.state !== "pendingApproval") {
     throw new TypeError("Human approval request requires pendingApproval proposal state");
   }
-  if (input.tenantId !== record.tenantId || input.workspaceId !== record.workspaceId) {
+  if (input.tenantId !== record.tenantId || input.workspaceId !== record.workspaceId
+      || input.environmentId !== record.environmentId) {
     throw new TypeError("Approval request scope mismatch");
   }
   if (!isNonEmptyString(input.approvalRequestId) || !isNonEmptyString(input.actorId)
@@ -193,6 +250,7 @@ export function createProposalApprovalRequest(record, input = {}) {
     contractVersion: "1.0.0",
     tenantId: record.tenantId,
     workspaceId: record.workspaceId,
+    environmentId: record.environmentId,
     proposalId: record.proposalId,
     approvalRequestId: input.approvalRequestId,
     requestId: record.requestId,
@@ -217,6 +275,9 @@ export function validateProposalExternalApprovalHook(record, approval) {
   if (approval.state !== "approved"
     || approval.actorRole !== "human-approver"
     || !isNonEmptyString(approval.actorId)
+    || approval.environmentId !== record.environmentId
+    || approval.proposalDigest !== record.proposalDigest
+    || !isAuditRef(approval.decisionRef)
     || approval.identityProofStatus !== "not-provided") {
     throw new TypeError("External approval hook is not an implementation approval");
   }
@@ -231,4 +292,18 @@ export function validateProposalExternalApprovalHook(record, approval) {
     implementationApproval: true,
     activationApproval: false,
   };
+}
+
+export function applyExternalProposalApproval(record, approval) {
+  const hook = validateProposalExternalApprovalHook(record, approval);
+  const approved = transitionProposalRecord(record, "approved", {
+    tenantId: approval.tenantId,
+    workspaceId: approval.workspaceId,
+    environmentId: approval.environmentId,
+    actorId: approval.actorId,
+    actorRole: approval.actorRole,
+    requestId: record.requestId,
+    decisionRef: approval.decisionRef,
+  });
+  return { ...hook, record: approved };
 }

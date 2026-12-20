@@ -14,7 +14,7 @@ authority.
 | Routing outcome | Management | Evolution | Report dispatch and fallback evidence | None |
 | Judge evidence | Management | Evolution | Reference Preflight/Quality evidence | None |
 | Proposal record | Evolution | Management | Present a versioned candidate | None |
-| Approval record | Management | Evolution | Confirm or reject exact human scope | None |
+| Approval-state record | Evolution | Management | Reference the exact external human decision | None |
 | Release record | Evolution | Management | Present signature and evidence references | None |
 | Activation request | Evolution | Management | Request candidate consideration | None until separately approved and validated |
 | Memory record | Evolution | Management | Reference scoped memory lifecycle evidence | None; credentials and content excluded |

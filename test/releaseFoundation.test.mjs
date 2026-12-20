@@ -48,6 +48,7 @@ test("release state only supports non-activating terminal transitions", () => {
   const revoked = transitionReleaseState(fixtures.release, "revoked", {
     tenantId: fixtures.release.tenantId,
     workspaceId: fixtures.release.workspaceId,
+    environmentId: fixtures.release.environmentId,
     actorId: fixtures.release.actorId,
     actorRole: "evolution-producer",
     requestId: "revocation-001",
@@ -83,6 +84,7 @@ test("kill switch blocks every named path without runtime mutation", () => {
     contractVersion: fixtures.killSwitch.contractVersion,
     tenantId: fixtures.killSwitch.tenantId,
     workspaceId: fixtures.killSwitch.workspaceId,
+    environmentId: fixtures.killSwitch.environmentId,
     actorId: fixtures.killSwitch.actorId,
     actorRole: fixtures.killSwitch.actorRole,
     requestId: "kill-switch-002",
@@ -96,6 +98,7 @@ test("kill switch blocks every named path without runtime mutation", () => {
   const active = transitionKillSwitchState(fixtures.killSwitch, true, {
     tenantId: fixtures.killSwitch.tenantId,
     workspaceId: fixtures.killSwitch.workspaceId,
+    environmentId: fixtures.killSwitch.environmentId,
     actorId: "safety-operator-001",
     actorRole: "safety-operator",
     requestId: "kill-switch-002",
@@ -134,6 +137,7 @@ test("signature evidence must bind the canonical release digest", () => {
     () => createSignedReleaseBundle({
       tenantId: fixtures.release.tenantId,
       workspaceId: fixtures.release.workspaceId,
+      environmentId: fixtures.release.environmentId,
       actorId: fixtures.release.actorId,
       actorRole: fixtures.release.actorRole,
       requestId: fixtures.release.requestId,
@@ -152,6 +156,7 @@ test("signature evidence must bind the canonical release digest", () => {
     () => createSignedReleaseBundle({
       tenantId: fixtures.release.tenantId,
       workspaceId: fixtures.release.workspaceId,
+      environmentId: fixtures.release.environmentId,
       actorId: fixtures.release.actorId,
       actorRole: fixtures.release.actorRole,
       requestId: fixtures.release.requestId,

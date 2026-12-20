@@ -14,7 +14,7 @@ No implementation in this document permits live mutation.
 | Judge orchestration | Aro Management | Request Preflight and Quality Judge evidence | Evolution invoking or bypassing Judges |
 | Runtime identity | Aro Management | Authenticate runtime actors and tenant/workspace scope | Evolution asserting Management routing or Judge identity |
 | Proposal state | Aro Evolution | Prepare versioned proposal records | Proposal records directly changing live state |
-| Approval state | Aro Management | Record and validate human approval | Evolution granting or self-approving activation |
+| Approval state | Aro Evolution | Record the exact external human decision on a proposal | Evolution granting or self-approving a decision; Management owning proposal approval state |
 | Release state | Aro Evolution | Prepare and sign candidate releases | Evolution activating a signed release |
 | Activation and rollback | Aro Management | Validate and perform live activation or restoration | Evolution activating or rolling back live behavior |
 | Memory | Aro Evolution | Own future memory lifecycle | Proposal or routing storage/authorization |
@@ -42,11 +42,13 @@ must not imply authorization.
 
 1. Evolution may prepare, validate, sign, and reference candidate state.
 2. Management retains routing authority and must validate an activation request.
-3. Human approval and immutable release signatures remain separate from Judge approval.
+3. Human approval remains external; Evolution records its exact proposal-bound decision, and immutable release signatures remain separate from Judge approval.
 4. Judge evidence does not authorize implementation or activation.
 5. Credentials, fine-tuning artifacts, and memory content are excluded from routing
    and proposal contracts.
 
-Management may not create or approve a proposal and may not apply a proposal.
-Evolution may prepare a proposal but may never grant or record approval.
+Management may not create a proposal or own its approval-state transition.
+Evolution may prepare and record a proposal approval decision but may never grant
+human approval itself. Validated live application and restore evidence belongs to
+Management; this boundary adds no live activation behavior.
 

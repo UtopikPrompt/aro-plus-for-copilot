@@ -13,6 +13,7 @@ import {
 const scope = Object.freeze({
   tenantId: "tenant.alpha",
   workspaceId: "workspace.alpha",
+  environmentId: "environment.alpha",
   actorId: "evolution-producer-001",
   actorRole: "evolution-producer",
   requestId: "phase6-request-001",
@@ -44,7 +45,11 @@ export function createPhase6ReleaseFixtures() {
       passed: true,
     },
   };
-  const target = { tenantId: scope.tenantId, workspaceId: scope.workspaceId };
+  const target = {
+    tenantId: scope.tenantId,
+    workspaceId: scope.workspaceId,
+    environmentId: scope.environmentId,
+  };
   const revalidation = createRevalidationSchedule({
     ...scope,
     releaseId: "release-001",
@@ -84,6 +89,7 @@ export function createPhase6ReleaseFixtures() {
     identityProofRef: "audit://identity/human-approver-001",
     tenantId: scope.tenantId,
     workspaceId: scope.workspaceId,
+    environmentId: scope.environmentId,
     target: scope.workspaceId,
   };
   const unsignedApproval = {
