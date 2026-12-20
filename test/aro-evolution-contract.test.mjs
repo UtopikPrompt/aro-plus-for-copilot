@@ -11,6 +11,8 @@ import {
   validateProposalExternalApprovalHook,
 } from "../src/proposalRecords.mjs";
 import { createMcpBroker, MCP_DEFAULT_POLICY } from "../src/mcpBroker.mjs";
+import { createFakeMcpSandbox } from "./fixtures/fakeMcpSandbox.mjs";
+import { createFakeSecretResolver } from "./fixtures/fakeSecretResolver.mjs";
 import {
   transitionContractLifecycle,
   CONTRACT_LIFECYCLE_STATES,
@@ -479,13 +481,17 @@ test("Phase 4 MCP broker is default-deny, scoped, bounded, and audited", async (
   assert.deepEqual(MCP_DEFAULT_POLICY.preferredTransports, ["stdio", "loopback"]);
   assert.equal(MCP_DEFAULT_POLICY.defaultAllow, false);
   assert.equal(MCP_DEFAULT_POLICY.timeoutMs, 30_000);
-  assert.equal(MCP_DEFAULT_POLICY.retries, 2);
+  assert.equal(MCP_DEFAULT_POLICY.retries, 0);
   assert.equal(MCP_DEFAULT_POLICY.maxConcurrency, 4);
   assert.equal(MCP_DEFAULT_POLICY.networkRequiresTls, true);
   assert.equal(MCP_DEFAULT_POLICY.allowInboundListener, false);
 
+  const sandboxAdapter = createFakeMcpSandbox();
+  const secretResolver = createFakeSecretResolver();
   const broker = createMcpBroker({
     scope: { tenantId: "tenant-a", workspaceId: "workspace-a" },
+    sandboxAdapter,
+    secretResolver,
     allowlist: [{
       serverId: "local-tools",
       toolName: "read",
@@ -504,7 +510,6 @@ test("Phase 4 MCP broker is default-deny, scoped, bounded, and audited", async (
       serverId: "local-tools",
       toolName: "read",
       transport: "stdio",
-      execute: async () => "should-not-run",
     }),
     /scope mismatch/,
   );
@@ -518,7 +523,6 @@ test("Phase 4 MCP broker is default-deny, scoped, bounded, and audited", async (
       serverId: "not-listed",
       toolName: "read",
       transport: "stdio",
-      execute: async () => "should-not-run",
     }),
     /default-deny allowlist/,
   );
@@ -533,14 +537,11 @@ test("Phase 4 MCP broker is default-deny, scoped, bounded, and audited", async (
     toolName: "read",
     transport: "stdio",
     argsRef: "audit://args/read-001",
-    execute: async ({ secretRef }) => ({
-      secretRef,
-      value: "ok",
-    }),
   });
-  assert.equal(result.value, "ok");
-  assert.equal(result.secretRef, "secret-ref:tenant-a.workspace-a.local-tools");
-  assert.equal(JSON.stringify(broker.getAudit()).includes("password"), false);
+  assert.deepEqual(result, { outcome: "completed" });
+  assert.equal(sandboxAdapter.state.terminations, 1);
+  assert.equal(sandboxAdapter.state.releases, 1);
+  assert.equal(secretResolver.state.releases, 1);
   const catalog = broker.getCatalog({
     tenantId: "tenant-a",
     workspaceId: "workspace-a",
@@ -595,9 +596,8 @@ test("Phase 4 MCP broker is default-deny, scoped, bounded, and audited", async (
       toolName: "read",
       transport: "stdio",
       args: "password=should-not-pass",
-      execute: async () => "should-not-run",
     }),
-    /raw secret-bearing arguments/,
+    /unsupported field/,
   );
   assert.throws(
     () => createMcpBroker({
@@ -633,6 +633,8 @@ test("Phase 4 MCP broker is default-deny, scoped, bounded, and audited", async (
   );
   const failingBroker = createMcpBroker({
     scope: { tenantId: "tenant-a", workspaceId: "workspace-a" },
+    sandboxAdapter: createFakeMcpSandbox({ failure: true }),
+    secretResolver: createFakeSecretResolver(),
     allowlist: [{
       serverId: "failing-tools",
       toolName: "read",
@@ -651,14 +653,11 @@ test("Phase 4 MCP broker is default-deny, scoped, bounded, and audited", async (
       toolName: "read",
       transport: "stdio",
       argsRef: "audit://args/failing-001",
-      execute: async () => {
-        throw new Error("password=super-secret");
-      },
     }),
-    /MCP call failed/,
+    /MCP call unavailable/,
   );
   const failingAudit = JSON.stringify(failingBroker.getAudit());
-  assert.doesNotMatch(failingAudit, /super-secret|password|secretRef|credential/);
+  assert.doesNotMatch(failingAudit, /super-secret|password|secretRef|credential|deterministic private/);
 
   assert.throws(
     () => createMcpBroker({

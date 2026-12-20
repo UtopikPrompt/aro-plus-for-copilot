@@ -62,3 +62,18 @@ request, idempotency, evidence, target, expiry, and nonce data. Replay is
 bounded to process memory, so restart loss is accepted; this shell remains
 read-only and permanently operationally inactive. See
 `docs/p2-command-boundary.md` and its exact mirror in Aro Management.
+
+## P5 MCP sandbox contracts
+
+P5 adds source-only MCP sandbox contracts and refactors the broker to use
+explicit sandbox and secret-resolver adapters. Caller-injected execution is
+forbidden; defaults are disabled/unavailable; requests, TLS, scope, allowlists,
+timeouts, output, and memory are bounded; and cleanup is completed before any
+categorical result is returned. Raw secrets, adapter output, and exception
+details cannot cross the boundary.
+
+The implementation declares no real filesystem isolation, process control,
+network access, or production secret-provider access. Tests use deterministic
+in-memory fixtures and do not invoke MCP, external services, credentials, a
+container, or a child process. The `.mjs` source and fixtures remain excluded
+from the VSIX. See `docs/p5-mcp-sandbox-contracts.md`.
