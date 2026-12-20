@@ -10,3 +10,8 @@ records and explicit state transitions only; it does not implement MCP, memory,
 fine-tuning, activation, publication, live mutation, or proposal application.
 Proposal records remain non-authoritative and Evolution never dispatches workers
 or changes live routing.
+
+**Phase 4 status:** Isolated MCP and workspace-memory foundations are
+implemented in contract-only modules. MCP remains default-deny and memory
+remains tenant/workspace scoped with no default persistence. These foundations
+are not activated and do not perform live routing or external network calls.

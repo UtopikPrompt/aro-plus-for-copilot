@@ -3,11 +3,8 @@ export const PROPOSAL_STATES = Object.freeze([
   "validated",
   "blocked",
   "pendingApproval",
-  "approved",
   "rejected",
   "superseded",
-  "applied",
-  "rolledBack",
   "expired",
 ]);
 
@@ -15,17 +12,40 @@ export const PROPOSAL_TRANSITIONS = Object.freeze({
   draft: ["validated", "blocked", "rejected", "superseded", "expired"],
   validated: ["blocked", "pendingApproval", "rejected", "superseded", "expired"],
   blocked: ["rejected", "superseded", "expired"],
-  pendingApproval: ["approved", "rejected", "superseded", "expired"],
-  approved: ["applied", "rolledBack", "superseded", "expired"],
-  applied: ["rolledBack", "superseded", "expired"],
+  pendingApproval: ["rejected", "superseded", "expired"],
   rejected: [],
   superseded: [],
-  rolledBack: [],
   expired: [],
 });
 
 function isNonEmptyString(value) {
   return typeof value === "string" && value.trim().length > 0;
+}
+
+function assertActorContext(record, context) {
+  if (!context || typeof context !== "object") {
+    throw new TypeError("Proposal transition requires an authenticated actor context");
+  }
+  for (const field of ["actorId", "actorRole", "tenantId", "workspaceId"]) {
+    if (!isNonEmptyString(context[field])) {
+      throw new TypeError(`Proposal transition.${field} is required`);
+    }
+  }
+  if (context.tenantId !== record.tenantId ||
+      context.workspaceId !== record.workspaceId) {
+    throw new TypeError("Proposal transition scope mismatch");
+  }
+  if (context.actorRole !== "evolution-producer") {
+    throw new TypeError("Unsupported proposal transition actor role");
+  }
+  return context;
+}
+
+function assertTransitionAuthority(record, nextState, context) {
+  const actor = assertActorContext(record, context);
+  if (actor.actorRole !== "evolution-producer") {
+    throw new TypeError("Only Evolution may transition this proposal state");
+  }
 }
 
 export function validateProposalRecord(record) {
@@ -83,6 +103,12 @@ export function createProposalRecord(input) {
   if (!input || typeof input !== "object") {
     throw new TypeError("Proposal input is required");
   }
+  if (input.actorRole !== "evolution-producer") {
+    throw new TypeError("Only Evolution may create proposals");
+  }
+  if (!isNonEmptyString(input.actorId)) {
+    throw new TypeError("Proposal.actorId is required");
+  }
   const record = {
     contractVersion: input.contractVersion ?? "1.0.0",
     tenantId: input.tenantId,
@@ -118,6 +144,7 @@ export function transitionProposalRecord(record, nextState, context = {}) {
   if (!(PROPOSAL_TRANSITIONS[record.state] ?? []).includes(nextState)) {
     throw new TypeError(`Invalid proposal transition: ${record.state} -> ${nextState}`);
   }
+  assertTransitionAuthority(record, nextState, context);
   const transitioned = {
     ...record,
     state: nextState,

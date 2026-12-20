@@ -7,6 +7,18 @@ import {
   validateProposalRecord,
   PROPOSAL_TRANSITIONS,
 } from "../src/proposalRecords.mjs";
+import { createMcpBroker, MCP_DEFAULT_POLICY } from "../src/mcpBroker.mjs";
+import {
+  createWorkspaceMemory,
+  MEMORY_DEFAULT_POLICY,
+} from "../src/workspaceMemory.mjs";
+import {
+  createSanitizedKnowledgeExchange,
+} from "../src/sanitizedKnowledgeExchange.mjs";
+import {
+  createFineTuningCandidate,
+  enforceFineTuningKillSwitch,
+} from "../src/fineTuningCandidates.mjs";
 
 const docs = new URL("../docs/", import.meta.url);
 
@@ -133,6 +145,7 @@ test("proposal records validate scope, evidence, and governed transitions", () =
     tenantId: "tenant.example",
     workspaceId: "workspace.alpha",
     actorId: "evolution-agent-001",
+    actorRole: "evolution-producer",
     requestId: "proposal-request-001",
     proposalId: "proposal-001",
     diffRef: "audit://diff/proposal-001",
@@ -152,6 +165,10 @@ test("proposal records validate scope, evidence, and governed transitions", () =
   assert.equal(validateProposalRecord(proposal), proposal);
   assert.equal(proposal.state, "draft");
   const validated = transitionProposalRecord(proposal, "validated", {
+    actorId: "evolution-agent-001",
+    actorRole: "evolution-producer",
+    tenantId: "tenant.example",
+    workspaceId: "workspace.alpha",
     reason: "contract validation passed",
     evidenceRef: "audit://validation/proposal-001",
   });
@@ -159,14 +176,20 @@ test("proposal records validate scope, evidence, and governed transitions", () =
   assert.ok(validated.evidenceRefs.includes("audit://validation/proposal-001"));
   assert.ok(PROPOSAL_TRANSITIONS.validated.includes("pendingApproval"));
   assert.throws(
-    () => transitionProposalRecord(proposal, "applied"),
-    /Invalid proposal transition/,
+    () => transitionProposalRecord(proposal, "applied", {
+      actorId: "evolution-agent-001",
+      actorRole: "evolution-producer",
+      tenantId: "tenant.example",
+      workspaceId: "workspace.alpha",
+    }),
+    /Unsupported proposal state/,
   );
   assert.throws(
     () => createProposalRecord({
       tenantId: "tenant.example",
       workspaceId: "workspace.alpha",
       actorId: "evolution-agent-002",
+      actorRole: "evolution-producer",
       requestId: "proposal-request-002",
       proposalId: "proposal-002",
       diffRef: "audit://diff/proposal-002",
@@ -176,4 +199,473 @@ test("proposal records validate scope, evidence, and governed transitions", () =
       changes: { memory: "memoryContent" },
     }),
   );
+});
+
+test("proposal approval and application states are not available in candidate-only foundations", () => {
+  const proposal = createProposalRecord({
+    tenantId: "tenant.example",
+    workspaceId: "workspace.alpha",
+    actorId: "evolution-agent-001",
+    actorRole: "evolution-producer",
+    requestId: "proposal-request-security",
+    proposalId: "proposal-security",
+    diffRef: "audit://diff/proposal-security",
+    evidenceRefs: ["audit://judge/preflight-security"],
+    risk: "medium",
+    expiresAt: "2026-12-26T17:01:31Z",
+  });
+  const validated = transitionProposalRecord(proposal, "validated", {
+    actorId: "evolution-agent-001",
+    actorRole: "evolution-producer",
+    tenantId: "tenant.example",
+    workspaceId: "workspace.alpha",
+  });
+  const pending = transitionProposalRecord(validated, "pendingApproval", {
+    actorId: "evolution-agent-001",
+    actorRole: "evolution-producer",
+    tenantId: "tenant.example",
+    workspaceId: "workspace.alpha",
+  });
+
+  assert.throws(
+    () => transitionProposalRecord(pending, "approved"),
+    /Unsupported proposal state/,
+  );
+  assert.throws(
+    () => transitionProposalRecord(pending, "applied"),
+    /Unsupported proposal state/,
+  );
+});
+
+test("Phase 4 MCP broker is default-deny, scoped, bounded, and audited", async () => {
+  assert.deepEqual(MCP_DEFAULT_POLICY.preferredTransports, ["stdio", "loopback"]);
+  assert.equal(MCP_DEFAULT_POLICY.defaultAllow, false);
+  assert.equal(MCP_DEFAULT_POLICY.timeoutMs, 30_000);
+  assert.equal(MCP_DEFAULT_POLICY.retries, 2);
+  assert.equal(MCP_DEFAULT_POLICY.maxConcurrency, 4);
+  assert.equal(MCP_DEFAULT_POLICY.networkRequiresTls, true);
+  assert.equal(MCP_DEFAULT_POLICY.allowInboundListener, false);
+
+  const broker = createMcpBroker({
+    scope: { tenantId: "tenant-a", workspaceId: "workspace-a" },
+    allowlist: [{
+      serverId: "local-tools",
+      toolName: "read",
+      transport: "stdio",
+      secretRef: "secret-ref:tenant-a.workspace-a.local-tools",
+    }],
+  });
+
+  await assert.rejects(
+    broker.executeTool({
+      tenantId: "tenant-b",
+      workspaceId: "workspace-b",
+      serverId: "local-tools",
+      toolName: "read",
+      transport: "stdio",
+      execute: async () => "should-not-run",
+    }),
+    /scope mismatch/,
+  );
+  await assert.rejects(
+    broker.executeTool({
+      tenantId: "tenant-a",
+      workspaceId: "workspace-a",
+      serverId: "not-listed",
+      toolName: "read",
+      transport: "stdio",
+      execute: async () => "should-not-run",
+    }),
+    /default-deny allowlist/,
+  );
+
+  const result = await broker.executeTool({
+    tenantId: "tenant-a",
+    workspaceId: "workspace-a",
+    serverId: "local-tools",
+    toolName: "read",
+    transport: "stdio",
+    argsRef: "audit://args/read-001",
+    execute: async ({ secretRef }) => ({
+      secretRef,
+      value: "ok",
+    }),
+  });
+  assert.equal(result.value, "ok");
+  assert.equal(result.secretRef, "secret-ref:tenant-a.workspace-a.local-tools");
+  assert.equal(JSON.stringify(broker.getAudit()).includes("password"), false);
+
+  assert.throws(
+    () => createMcpBroker({
+      scope: { tenantId: "tenant-a", workspaceId: "workspace-a" },
+      allowlist: [{
+        serverId: "network-tools",
+        toolName: "call",
+        transport: "network",
+        destination: "api.example.test",
+        tls: true,
+        inboundListener: true,
+      }],
+    }),
+    /Inbound MCP listeners are prohibited/,
+  );
+});
+
+test("Phase 4 workspace memory enforces lifecycle, redaction, and isolation", () => {
+  const memory = createWorkspaceMemory({
+    scope: { tenantId: "tenant-a", workspaceId: "workspace-a" },
+  });
+  assert.equal(MEMORY_DEFAULT_POLICY.persistence, "none");
+  assert.equal(MEMORY_DEFAULT_POLICY.retentionDays, 30);
+  assert.equal(MEMORY_DEFAULT_POLICY.sessionEndTransient, true);
+  assert.equal(MEMORY_DEFAULT_POLICY.ttlMs, 30 * 24 * 60 * 60 * 1000);
+
+  const record = memory.write({
+    tenantId: "tenant-a",
+    workspaceId: "workspace-a",
+    recordId: "audit://memory/001",
+    consentRef: "audit://consent/001",
+    provenanceRef: "audit://source/001",
+    content: "password=super-secret api_key=another-secret The password is super-secret phrase email=jane@example.com phone=555-123-4567 name=Jane Doe address=123 Main Street ssn=123-45-6789 {\"aws_secret_access_key\":\"verified-secret\",\"private_key\":\"verified-key\",\"name\":\"Jane Doe\",\"address\":\"123 Main Street\"}",
+  });
+  assert.match(record.content, /\[REDACTED\]/);
+  assert.doesNotMatch(record.content, /super-secret|another-secret/);
+  assert.doesNotMatch(record.content, /jane@example\.com|555-123-4567|123-45-6789|Jane Doe|123 Main Street/);
+  assert.doesNotMatch(record.content, /verified-secret|verified-key/);
+
+  assert.equal(
+    memory.retrieve("audit://memory/001", {
+      tenantId: "tenant-a",
+      workspaceId: "workspace-a",
+    }).provenanceRef,
+    "audit://source/001",
+  );
+  assert.equal(
+    memory.invalidateCache("audit://memory/001"),
+    true,
+  );
+  assert.throws(
+    () => memory.retrieve("audit://memory/001", {
+      tenantId: "tenant-b",
+      workspaceId: "workspace-b",
+    }),
+    /scope mismatch/,
+  );
+
+  const exported = memory.exportForWorkspace({
+    tenantId: "tenant-a",
+    workspaceId: "workspace-a",
+  });
+  assert.equal(exported.persistence, "none");
+  assert.equal(exported.records.length, 1);
+  assert.equal(memory.remove("audit://memory/001", {
+    tenantId: "tenant-a",
+    workspaceId: "workspace-a",
+  }), true);
+  assert.equal(memory.retrieve("audit://memory/001", {
+    tenantId: "tenant-a",
+    workspaceId: "workspace-a",
+  }), null);
+
+  memory.write({
+    tenantId: "tenant-a",
+    workspaceId: "workspace-a",
+    recordId: "audit://memory/002",
+    consentRef: "audit://consent/002",
+    provenanceRef: "audit://source/002",
+    content: "session-only",
+  });
+  const ended = memory.endSession();
+  assert.equal(ended.removedRecords, 1);
+  assert.equal(ended.removedCache, 0);
+});
+
+test("Phase 4 foundations documentation describes the non-activated boundaries", async () => {
+  const markdown = await readDoc("aro-evolution-phase4-foundations.md");
+  assert.match(markdown, /default-deny/);
+  assert.match(markdown, /30 seconds/);
+  assert.match(markdown, /retries: 2/);
+  assert.match(markdown, /concurrency: 4/);
+  assert.match(markdown, /TLS required/);
+  assert.match(markdown, /no inbound listener/);
+  assert.match(markdown, /30 days/);
+  assert.match(markdown, /session-end transient/);
+  assert.match(markdown, /cache invalidation/);
+  assert.match(markdown, /does not dispatch workers/);
+});
+
+test("Phase 5 sanitized knowledge exchange requires opt-in, scope, and withdrawal", () => {
+  const exchange = createSanitizedKnowledgeExchange({
+    optIn: true,
+    scope: { tenantId: "tenant-a", workspaceId: "workspace-a" },
+    tenantAllowlist: ["tenant-a"],
+  });
+  const contributed = exchange.contribute({
+    tenantId: "tenant-a",
+    workspaceId: "workspace-a",
+    recordId: "knowledge-001",
+    sourceRef: "audit://knowledge/source-001",
+    provenanceRef: "audit://knowledge/provenance-001",
+    classification: "sanitized",
+    contentRef: "audit://knowledge/content-001",
+    content: "Sanitized team process summary.",
+  });
+  assert.equal(contributed.withdrawn, false);
+  assert.equal(
+    exchange.retrieve("knowledge-001", {
+      tenantId: "tenant-a",
+      workspaceId: "workspace-a",
+    }).recordId,
+    "knowledge-001",
+  );
+  assert.equal(exchange.withdraw("knowledge-001", "audit://knowledge/source-001"), true);
+  assert.equal(
+    exchange.retrieve("knowledge-001", {
+      tenantId: "tenant-a",
+      workspaceId: "workspace-a",
+    }),
+    null,
+  );
+  assert.throws(
+    () => exchange.contribute({
+      tenantId: "tenant-a",
+      workspaceId: "workspace-a",
+      recordId: "knowledge-002",
+      sourceRef: "audit://knowledge/source-002",
+      provenanceRef: "audit://knowledge/provenance-002",
+      classification: "sanitized",
+      contentRef: "audit://knowledge/content-002",
+      content: "password=super-secret",
+    }),
+    /prohibited secret-bearing/,
+  );
+  assert.throws(
+    () => exchange.contribute({
+      tenantId: "tenant-b",
+      workspaceId: "workspace-b",
+      recordId: "knowledge-003",
+      sourceRef: "audit://knowledge/source-003",
+      provenanceRef: "audit://knowledge/provenance-003",
+      classification: "sanitized",
+      contentRef: "audit://knowledge/content-003",
+      content: "Cross-workspace summary.",
+    }),
+    /Tenant is not allowlisted|scope mismatch/,
+  );
+  for (const prohibited of [
+    "Publish this summary",
+    "Sign the candidate",
+    "Execute training",
+    "Activate live routing",
+  ]) {
+    assert.throws(
+      () => exchange.contribute({
+        tenantId: "tenant-a",
+        workspaceId: "workspace-a",
+        recordId: `knowledge-${prohibited}`,
+        sourceRef: "audit://knowledge/source-operational",
+        provenanceRef: "audit://knowledge/provenance-operational",
+        classification: "sanitized",
+        contentRef: "audit://knowledge/content-operational",
+        content: prohibited,
+      }),
+      /operational content/,
+    );
+  }
+});
+
+test("Phase 5 withdrawal derives source and removes sibling records", () => {
+  const exchange = createSanitizedKnowledgeExchange({
+    optIn: true,
+    scope: { tenantId: "tenant-a", workspaceId: "workspace-a" },
+    tenantAllowlist: ["tenant-a"],
+  });
+  for (const recordId of ["knowledge-a", "knowledge-b"]) {
+    exchange.contribute({
+      tenantId: "tenant-a",
+      workspaceId: "workspace-a",
+      recordId,
+      sourceRef: "audit://knowledge/source-a",
+      provenanceRef: `audit://knowledge/provenance-${recordId}`,
+      classification: "sanitized",
+      contentRef: `audit://knowledge/content-${recordId}`,
+      content: "Safe summary.",
+    });
+  }
+  assert.equal(exchange.withdraw("knowledge-a"), true);
+  assert.equal(exchange.retrieve("knowledge-a", {
+    tenantId: "tenant-a",
+    workspaceId: "workspace-a",
+  }), null);
+  assert.equal(exchange.retrieve("knowledge-b", {
+    tenantId: "tenant-a",
+    workspaceId: "workspace-a",
+  }), null);
+});
+
+test("Phase 5 source abstention withdraws matching knowledge records", () => {
+  const exchange = createSanitizedKnowledgeExchange({
+    optIn: true,
+    scope: { tenantId: "tenant-a", workspaceId: "workspace-a" },
+    tenantAllowlist: ["tenant-a"],
+  });
+  exchange.contribute({
+    tenantId: "tenant-a",
+    workspaceId: "workspace-a",
+    recordId: "knowledge-a",
+    sourceRef: "audit://knowledge/source-a",
+    provenanceRef: "audit://knowledge/provenance-a",
+    classification: "sanitized",
+    contentRef: "audit://knowledge/content-a",
+    content: "Safe summary.",
+  });
+  exchange.contribute({
+    tenantId: "tenant-a",
+    workspaceId: "workspace-a",
+    recordId: "knowledge-b",
+    sourceRef: "audit://knowledge/source-a",
+    provenanceRef: "audit://knowledge/provenance-b",
+    classification: "sanitized",
+    contentRef: "audit://knowledge/content-b",
+    content: "Another safe summary.",
+  });
+  assert.equal(exchange.abstainSource("audit://knowledge/source-a"), true);
+  assert.equal(exchange.retrieve("knowledge-a", {
+    tenantId: "tenant-a",
+    workspaceId: "workspace-a",
+  }), null);
+  assert.equal(exchange.retrieve("knowledge-b", {
+    tenantId: "tenant-a",
+    workspaceId: "workspace-a",
+  }), null);
+});
+
+test("Phase 5 foundations documentation states candidate-only exclusions", async () => {
+  const markdown = await readDoc("aro-evolution-phase5-foundations.md");
+  assert.match(markdown, /Candidate-only; no promotion, execution, or activation/);
+  assert.match(markdown, /execute fine-tuning/);
+  assert.match(markdown, /promote or sign a candidate/);
+  assert.match(markdown, /mutate live routing/);
+  assert.match(markdown, /retro-compatibility or legacy fallback paths/);
+});
+
+test("Phase 5 fine-tuning candidates remain inactive and isolated", () => {
+  const candidate = createFineTuningCandidate({
+    candidateId: "candidate-001",
+    tenantId: "tenant-a",
+    workspaceId: "workspace-a",
+    datasetManifestRef: "audit://dataset/manifest-001",
+    datasetChecksum: "a".repeat(64),
+    consentRef: "audit://dataset/consent-001",
+    baselineRef: "audit://evaluation/baseline-001",
+    heldOutRef: "audit://evaluation/held-out-001",
+    artifactRef: "audit://artifact/candidate-001",
+    isolated: true,
+    callerScope: { tenantId: "tenant-a", workspaceId: "workspace-a" },
+    tenantAllowlist: ["tenant-a"],
+    manifestChecksumRef: "audit://dataset/checksum-001",
+  });
+  assert.equal(candidate.state, "inactive");
+  assert.equal(candidate.killSwitch, "armed");
+  assert.equal(candidate.promotionAllowed, false);
+  assert.equal(candidate.liveRoutingMutationAllowed, false);
+  assert.equal(candidate.isolated, true);
+
+  const stopped = enforceFineTuningKillSwitch(candidate);
+  assert.equal(stopped.state, "inactive");
+  assert.equal(stopped.killSwitch, "activated");
+  assert.equal(stopped.promotionAllowed, false);
+  assert.equal(stopped.liveRoutingMutationAllowed, false);
+
+  assert.throws(
+    () => createFineTuningCandidate({
+      candidateId: "candidate-002",
+      tenantId: "tenant-a",
+      workspaceId: "workspace-a",
+      datasetManifestRef: "audit://dataset/manifest-002",
+      datasetChecksum: "invalid",
+      consentRef: "audit://dataset/consent-002",
+      baselineRef: "audit://evaluation/baseline-002",
+      heldOutRef: "audit://evaluation/held-out-002",
+      isolated: true,
+      callerScope: { tenantId: "tenant-a", workspaceId: "workspace-a" },
+      tenantAllowlist: ["tenant-a"],
+    }),
+    /SHA-256/,
+  );
+  assert.throws(
+    () => createFineTuningCandidate({
+      candidateId: "candidate-003",
+      tenantId: "tenant-a",
+      workspaceId: "workspace-a",
+      datasetManifestRef: "audit://dataset/manifest-003",
+      datasetChecksum: "b".repeat(64),
+      consentRef: "audit://dataset/consent-003",
+      baselineRef: "audit://evaluation/baseline-003",
+      heldOutRef: "audit://evaluation/held-out-003",
+      isolated: false,
+      callerScope: { tenantId: "tenant-a", workspaceId: "workspace-a" },
+      tenantAllowlist: ["tenant-a"],
+    }),
+    /isolated/,
+  );
+  assert.throws(
+    () => createFineTuningCandidate({
+      candidateId: "candidate-004",
+      tenantId: "tenant-a",
+      workspaceId: "workspace-a",
+      datasetManifestRef: "audit://dataset/manifest-004",
+      datasetChecksum: "c".repeat(64),
+      consentRef: "audit://dataset/consent-004",
+      baselineRef: "audit://evaluation/baseline-004",
+      heldOutRef: "audit://evaluation/held-out-004",
+      isolated: true,
+      callerScope: { tenantId: "tenant-b", workspaceId: "workspace-b" },
+      tenantAllowlist: ["tenant-a"],
+    }),
+    /caller scope mismatch/,
+  );
+  assert.throws(
+    () => createFineTuningCandidate({
+      candidateId: "candidate-005",
+      tenantId: "tenant-a",
+      workspaceId: "workspace-a",
+      datasetManifestRef: "audit://dataset/manifest-005",
+      datasetChecksum: "d".repeat(64),
+      consentRef: "audit://dataset/consent-005",
+      baselineRef: "audit://evaluation/baseline-005",
+      heldOutRef: "audit://evaluation/held-out-005",
+      isolated: true,
+      callerScope: { tenantId: "tenant-a", workspaceId: "workspace-a" },
+      tenantAllowlist: ["tenant-a"],
+      approvedPromotion: false,
+      promotion: "prohibited",
+    }),
+    /promotion or activation intent/,
+  );
+  for (const prohibitedIntent of [
+    ["training", "training"],
+    ["publish", "publish"],
+    ["sign", "sign"],
+    ["live routing", "liveRouting"],
+  ]) {
+    const [label, field] = prohibitedIntent;
+    assert.throws(
+      () => createFineTuningCandidate({
+        candidateId: `candidate-${label}`,
+        tenantId: "tenant-a",
+        workspaceId: "workspace-a",
+        datasetManifestRef: "audit://dataset/manifest-operational",
+        datasetChecksum: "e".repeat(64),
+        consentRef: "audit://dataset/consent-operational",
+        baselineRef: "audit://evaluation/baseline-operational",
+        heldOutRef: "audit://evaluation/held-out-operational",
+        isolated: true,
+        callerScope: { tenantId: "tenant-a", workspaceId: "workspace-a" },
+        tenantAllowlist: ["tenant-a"],
+        [field]: true,
+      }),
+      /promotion or activation intent/,
+    );
+  }
 });
