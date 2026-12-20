@@ -3,7 +3,10 @@ import { createHash } from "node:crypto";
 import test from "node:test";
 import {
   canonicalJson,
+  createCanaryCohort,
+  createDriftRecord,
   createKillSwitchState,
+  createRevalidationSchedule,
   createSignedReleaseBundle,
   createSnapshotLineage,
   createTelemetryRecord,
@@ -179,4 +182,30 @@ test("telemetry rejects raw or arbitrary sensitive observations", () => {
     observedAt: "2026-12-19T20:10:00.000Z",
     metrics: { rawMemory: "secret memory", credential: "TOKEN" },
   }), /at least one observation/);
+});
+
+test("cohort, drift, and revalidation remain candidate-only evidence", () => {
+  const fixtures = createPhase6ReleaseFixtures();
+  assert.equal(fixtures.cohort.selection, "100");
+  assert.equal(fixtures.cohort.durationHours, 24);
+  assert.equal(fixtures.cohort.manualExpansion, true);
+  assert.equal(fixtures.cohort.automaticPromotion, false);
+  assert.equal(fixtures.cohort.liveMutation, false);
+  assert.equal(fixtures.drift.state, "within_threshold");
+  assert.equal(fixtures.drift.liveMutation, false);
+  assert.equal(fixtures.revalidation.intervalDays, 30);
+  assert.equal(fixtures.revalidation.automatic, false);
+  assert.equal(fixtures.revalidation.liveMutation, false);
+  assert.throws(() => createCanaryCohort({
+    ...fixtures.cohort,
+    selection: "50-percent",
+  }), /Cohort selection/);
+  assert.throws(() => createDriftRecord({
+    ...fixtures.drift,
+    state: "critical",
+  }), /Unsupported drift state/);
+  assert.throws(() => createRevalidationSchedule({
+    ...fixtures.revalidation,
+    automatic: true,
+  }), /Automatic revalidation/);
 });

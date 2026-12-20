@@ -22,3 +22,10 @@ foundations are candidate-only. Knowledge is opt-in, redacted, exact-scope,
 withdrawable, and cache-invalidated. Fine-tuning candidates retain passing
 baseline/held-out lineage but cannot execute training, promote, publish, sign,
 deploy, or mutate live routing.
+
+**Phase 6 status:** Immutable release, snapshot lineage, canary, telemetry,
+drift, revalidation, and kill-switch candidate foundations are implemented.
+Evolution never signs with live key material, activates routing, publishes,
+deploys, or rolls back production state. Management owns activation and
+restoration authority; cryptographic verification remains injectable and
+candidate-only.
