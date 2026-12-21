@@ -1,53 +1,41 @@
-# Phase 7 Candidate-Readiness Evidence
+# Phase 7 Controlled NO-GO Rehearsal Evidence
 
 **Repository:** `aro-evolution-for-copilot`
-**Branch:** `feature/phase-1-authority-contracts`
-**Head before validation:** `029b52293c4bf65a3925db2994ff70c3b0ad77e9`
-**Scope:** Evolution candidate package, migration map, provenance integrity,
-safe rollback/kill-switch rehearsal, and controlled handoff.
+**Scope:** Pure fixture composition and validation for P0-P6.
 
 ## Overall decision
 
-**Candidate readiness:** GO.
+**Rehearsal result:** blocked.
 
-**Overall production activation:** NO-GO.
+**Overall production decision:** NO-GO.
 
-`@SteeveGL` repeatedly and explicitly attested the candidate Phase 1-7
-production-readiness scope. The record uses
-`identityProofStatus: conversation-attributed` and explicitly does not claim
-independent identity verification. `activationApproval` and
-`liveActivationApproval` remain false.
-
-No separate exact live activation command or approval is recorded. Evolution
-remains unable to activate, dispatch, publish, sign with live keys, train,
-promote memory, or roll back live state.
+The Phase 7 record is composed only from the P0-P6 fixture and never from real
+source execution. It has zero auto-promotion. Every `executionRequested`,
+`liveMutation`, and `activation` field is false.
 
 ## Bounded implementation
 
 - `src/phase7Readiness.mjs`
+- `test/fixtures/phase7ReadinessFixtures.mjs`
 - `test/phase7Readiness.test.mjs`
 - `docs/phase-7-readiness-package.md`
 - `docs/phase-7-evidence.md`
+- `README.md`
 
-The rollback and kill-switch rehearsal is a pure in-memory safe simulation.
-No process, network, secret, signing key, or live state operation is invoked.
+The implementation has no source call, key access, network call, signer call,
+package build, extension call, real rollback, or live activation. It has no
+third-party or runtime import.
 
-## Targeted validation
+## Validation
 
-Exact commands:
+Run the repository commands documented below:
 
 ```text
 node --test test/phase7Readiness.test.mjs
-node --check src/phase7Readiness.mjs
+node --test test/*.test.mjs
+npm run lint
 git diff --check
 ```
 
-Results:
-
-- `node --test test/phase7Readiness.test.mjs`: PASS, 5/5 tests.
-- `node --check src/phase7Readiness.mjs`: PASS.
-- `git diff --check`: PASS.
-- Evolution has no configured lint script or lint configuration; no Evolution lint command is applicable.
-
-The result preserves the exact no-live boundary: the package is candidate-ready,
-but overall production activation is NO-GO.
+No commit, tag, publication, package publication, deployment, or extension
+activation is part of this work.

@@ -30,13 +30,12 @@ deploys, or rolls back production state. Management owns activation and
 restoration authority; cryptographic verification remains injectable and
 candidate-only.
 
-**Phase 7 status:** Complete candidate-readiness packaging is present in
-`docs/phase-7-readiness-package.md` and `docs/phase-7-evidence.md`. It combines
-migration/retirement, ownership, provenance, and safe in-memory rollback/
-kill-switch rehearsal without live activation or external effect. Overall
-production activation remains NO-GO. `@SteeveGL` has recorded
-conversation-attributed release-package approval for the candidate Phase 1-7
-scope; live production activation remains separately unauthorized.
+**Phase 7 status:** A controlled, fixture-only P0-P6 NO-GO rehearsal is present
+in `src/phase7Readiness.mjs`. It is permanently blocked, has zero
+auto-promotion, and keeps `executionRequested`, `liveMutation`, and `activation`
+false. It performs no real source call, key access, network operation, signing,
+package build, extension call, rollback, or activation. See
+`docs/phase-7-readiness-package.md` and `docs/phase-7-evidence.md`.
 
 ## P1 extension shell
 
