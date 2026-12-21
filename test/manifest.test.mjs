@@ -28,6 +28,12 @@ test("manifest contributes exactly three P1 and four P2 read-only commands", () 
     "aro-evolution.inspectFailureDisposition",
   ]);
   assert.ok(manifest.contributes.commands.every(({ title }) => /Show|Inspect|Run|Validate/.test(title)));
+  assert.deepEqual(
+    manifest.activationEvents,
+    manifest.contributes.commands.map(({ command }) => `onCommand:${command}`),
+  );
+  assert.doesNotMatch(manifest.activationEvents.join("\n"), /onStartupFinished/);
+  assert.equal(manifest.extensionDependencies, undefined);
 });
 
 test("vscodeignore excludes P0, tests, docs, scripts, and dependencies", () => {
@@ -49,11 +55,13 @@ test("P1 shell source excludes operational integration capabilities", async () =
     "src/shellState.js",
     "src/shellAudit.js",
     "src/commandBoundary.js",
+    "src/providerApi.js",
   ].map((file) => readFile(file, "utf8")));
   const combined = source.join("\n");
   for (const forbidden of [
     /child_process/, /\bfetch\s*\(/, /\bmemento\b/, /https?:\/\//,
     /@aro-management|AroManagement/, /registerWebview/, /\bsetInterval\b/,
+    /\bworkspaceState\b/, /\bglobalState\b/,
   ]) {
     assert.doesNotMatch(combined, forbidden);
   }

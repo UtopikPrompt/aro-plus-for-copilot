@@ -1,8 +1,9 @@
 "use strict";
 
 const { createShellAudit } = require("./shellAudit");
-const { createShellState, inspectProposals } = require("./shellState");
+const { createShellState } = require("./shellState");
 const { createCommandBoundary, COMMAND_NAMES } = require("./commandBoundary");
+const { createProviderApi } = require("./providerApi");
 
 function activate(context, api = require("vscode")) {
   if (!context || !Array.isArray(context.subscriptions)) {
@@ -10,9 +11,16 @@ function activate(context, api = require("vscode")) {
   }
 
   const boundary = createCommandBoundary();
+  const providerApi = createProviderApi();
+  const inspectProviderProposals = (proposals) => {
+    if (!Array.isArray(proposals)) {
+      return providerApi.listProposals([]);
+    }
+    return providerApi.listProposals(proposals);
+  };
   const p1Registrations = [
     api.commands.registerCommand("aro-evolution.showStatus", () => createShellState()),
-    api.commands.registerCommand("aro-evolution.inspectProposals", (proposals) => inspectProposals(proposals)),
+    api.commands.registerCommand("aro-evolution.inspectProposals", inspectProviderProposals),
     api.commands.registerCommand("aro-evolution.runHealthCheck", () => createShellAudit()),
   ];
   const p2Registrations = COMMAND_NAMES.map((command) => {
@@ -25,11 +33,7 @@ function activate(context, api = require("vscode")) {
   ];
   context.subscriptions.push(...registrations);
 
-  return Object.freeze({
-    commands: Object.freeze(registrations.map(({ command }) => command)),
-    operationalState: "permanently-inactive",
-    commandBoundary: boundary.inspect(),
-  });
+  return providerApi;
 }
 
 function deactivate() {

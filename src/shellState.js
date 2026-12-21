@@ -49,7 +49,7 @@ function createShellState() {
   return Object.freeze({
     contractVersion: "1.0.0",
     extensionVersion: "0.1.0",
-    startupActivated: true,
+    startupActivated: false,
     operationalState: OPERATIONAL_STATE,
     operationalActivation: false,
     permanentOperationalInactive: true,

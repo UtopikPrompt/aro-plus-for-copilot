@@ -17,12 +17,22 @@ assert.deepEqual(commands.map(({ command }) => command), [
   "aro-evolution.inspectProposalReadiness",
   "aro-evolution.inspectFailureDisposition",
 ]);
+assert.deepEqual(manifest.activationEvents, commands.map(({ command }) => `onCommand:${command}`));
 assert.ok(!manifest.dependencies || Object.keys(manifest.dependencies).length === 0);
 
 const extension = await readFile("src/extension.js", "utf8");
 assert.doesNotMatch(extension, /\bchild_process\b|require\(["'][^"']*Management|fetch\(|https?:\/\/|memento\b/);
 assert.match(extension, /registerCommand/);
 assert.match(extension, /createCommandBoundary/);
+assert.match(extension, /return providerApi/);
+assert.doesNotMatch(extension, /registerWebview|memento|workspaceState|globalState/);
+
+const provider = await readFile("src/providerApi.js", "utf8");
+assert.match(provider, /PROVIDER_API_VERSION = "1\.0\.0"/);
+assert.match(provider, /"NO_DATA"/);
+assert.match(provider, /"READY"/);
+assert.match(provider, /supportedMajorVersions: PROVIDER_SUPPORTED_MAJOR_VERSIONS/);
+assert.match(provider, /persistence: "none"/);
 
 const boundary = await readFile("src/commandBoundary.js", "utf8");
 assert.doesNotMatch(boundary, /\bfetch\s*\(|\bchild_process\b|memento|https?:\/\//);
@@ -37,4 +47,4 @@ assert.match(ignore, /^docs\/\*\*$/m);
 assert.match(ignore, /^scripts\/\*\*$/m);
 assert.match(ignore, /^node_modules\/\*\*$/m);
 
-console.log("P1 + P2 validation-only extension shell validation passed.");
+console.log("Provider API and validation-only extension shell validation passed.");

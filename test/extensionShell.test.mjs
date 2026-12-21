@@ -26,7 +26,7 @@ const proposal = (proposalId, overrides = {}) => ({
 
 test("shell state is permanently operationally inactive and immutable", () => {
   const state = shellState.createShellState();
-  assert.equal(state.startupActivated, true);
+  assert.equal(state.startupActivated, false);
   assert.equal(state.operationalState, "permanently-inactive");
   assert.equal(state.operationalActivation, false);
   assert.equal(state.governance.writes, false);
@@ -84,8 +84,28 @@ test("extension registers exactly seven read-only commands", () => {
     "aro-evolution.inspectFailureDisposition",
   ]);
   assert.equal(context.subscriptions.length, 7);
-  assert.equal(activation.operationalState, "permanently-inactive");
+  assert.equal(activation.apiVersion, "1.0.0");
+  assert.ok(Object.isFrozen(activation));
+  assert.equal(activation.getProviderInfo().operationalState, "permanently-inactive");
   assert.equal(handlers.get("aro-evolution.showStatus")().operationalActivation, false);
   assert.equal(handlers.get("aro-evolution.runHealthCheck")().proposalMutation, false);
   assert.equal(handlers.get("aro-evolution.validateCompatibility")({}).code, "BOUNDARY_DISABLED");
+});
+
+test("inspect command returns safe no-data information when no array is supplied", async () => {
+  const handlers = new Map();
+  const context = { subscriptions: [] };
+  const api = {
+    commands: {
+      registerCommand(command, handler) {
+        handlers.set(command, handler);
+        return { command, dispose() {} };
+      },
+    },
+  };
+  extension.activate(context, api);
+  const inspect = handlers.get("aro-evolution.inspectProposals");
+  assert.doesNotThrow(() => inspect());
+  assert.deepEqual(inspect(), { status: "NO_DATA", proposals: [] });
+  assert.deepEqual(inspect("not-an-array"), { status: "NO_DATA", proposals: [] });
 });

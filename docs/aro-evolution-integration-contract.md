@@ -7,6 +7,22 @@ The boundary is authenticated and semantic-versioned. Management and Evolution
 may communicate only with typed records; neither domain receives shared mutable
 authority.
 
+## Extension provider integration
+
+The VS Code extension exports a frozen provider API at exactly version
+`1.0.0`. The exported compatibility metadata supports exactly major version
+`1`; other majors must fail closed. `getProviderInfo()` returns a frozen
+snapshot and `listProposals()` returns either `NO_DATA` or `READY`. READY
+proposal snapshots contain only `id`, `state`, and `risk`, are capped at five,
+and do not share mutable references with their inputs.
+
+Malformed input is rejected by the direct provider helper. For user-invoked
+inspection with no array argument, the registered command returns a safe
+`NO_DATA` result and does not throw. The provider API has no persistence,
+webview, extension storage, external-call, activation, or Aro Management
+runtime coupling. These reads confer no write, routing, dispatch, or activation
+authority.
+
 ## Interface mapping
 
 | Interface | Producer | Consumer | Purpose | Live-mutation effect |

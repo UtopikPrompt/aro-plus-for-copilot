@@ -18,7 +18,13 @@
   ],
   "main": "./src/extension.js",
   "activationEvents": [
-    "onStartupFinished"
+    "onCommand:aro-evolution.showStatus",
+    "onCommand:aro-evolution.inspectProposals",
+    "onCommand:aro-evolution.runHealthCheck",
+    "onCommand:aro-evolution.validateCommandBoundary",
+    "onCommand:aro-evolution.validateCompatibility",
+    "onCommand:aro-evolution.inspectProposalReadiness",
+    "onCommand:aro-evolution.inspectFailureDisposition"
   ],
   "contributes": {
     "commands": [

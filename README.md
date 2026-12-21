@@ -37,12 +37,28 @@ false. It performs no real source call, key access, network operation, signing,
 package build, extension call, rollback, or activation. See
 `docs/phase-7-readiness-package.md` and `docs/phase-7-evidence.md`.
 
+## Provider API
+
+The extension activates only when one of its seven contributed commands is
+invoked. Its frozen CommonJS provider API is version `1.0.0`, with exactly
+major version `1` supported. `getProviderInfo()` returns immutable provider
+metadata, and `listProposals()` returns a discriminated `NO_DATA` or `READY`
+result. Proposal results are cloned, frozen, limited to five records, and
+whitelisted to `id`, `state`, and `risk`.
+
+Direct proposal-list helper calls reject malformed input. The
+`aro-evolution.inspectProposals` command converts a missing or non-array
+argument into a safe `NO_DATA` result. The provider performs no writes,
+external calls, extension-storage access, webview rendering, activation, or
+persistence and has no Aro Management dependency. Consumers must fail closed on
+unsupported provider major versions.
+
 ## P1 extension shell
 
 P1 adds a CommonJS `0.1.0` VS Code inspection shell with exactly three read-only
-commands. VS Code startup activation only registers those commands; Evolution
-remains permanently operationally inactive. Proposal inspection is bounded to
-five records, invalid proposals are logically quarantined, and no runtime
+commands. VS Code command activation only registers the shell; Evolution
+remains permanently operationally inactive. Provider proposal inspection is
+bounded to five records, invalid direct-helper input is rejected, and no runtime
 integration with Aro Management, write, migration, repair, external call,
 persistence, or activation is provided. See
 `docs/p1-extension-shell.md` for the complete boundary.
