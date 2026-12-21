@@ -46,7 +46,7 @@ function assertEnvelope(record, scope) {
   if (record.tenantId !== scope.tenantId || record.workspaceId !== scope.workspaceId) {
     throw new TypeError("Knowledge scope mismatch");
   }
-  if (record.actorRole !== "evolution-knowledge") {
+  if (record.actorRole !== "plus-knowledge") {
     throw new TypeError("Unsupported knowledge actor role");
   }
   return record;

@@ -2,22 +2,22 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import test from "node:test";
 import {
-  createEvolutionPhase7Package,
+  createPlusPhase7Package,
   PHASE7_KILL_SWITCH_PATHS,
   PHASE7_PHASE_IDS,
-  validateEvolutionPhase7Package,
+  validatePlusPhase7Package,
 } from "../src/phase7Readiness.mjs";
 import { createPhase7ReadinessFixtures } from "./fixtures/phase7ReadinessFixtures.mjs";
 
 function record() {
-  return createEvolutionPhase7Package({
+  return createPlusPhase7Package({
     fixture: createPhase7ReadinessFixtures(),
   });
 }
 
-test("Evolution Phase 7 composes only immutable P0-P6 fixtures", () => {
+test("Plus Phase 7 composes only immutable P0-P6 fixtures", () => {
   const fixture = createPhase7ReadinessFixtures();
-  const packageRecord = createEvolutionPhase7Package({ fixture });
+  const packageRecord = createPlusPhase7Package({ fixture });
   assert.deepEqual(packageRecord.composedFrom, [...PHASE7_PHASE_IDS]);
   assert.deepEqual(packageRecord.fixture.phases.map(({ id }) => id), [...PHASE7_PHASE_IDS]);
   assert.equal(packageRecord.fixture.fixtureOnly, true);
@@ -25,10 +25,10 @@ test("Evolution Phase 7 composes only immutable P0-P6 fixtures", () => {
   assert.notEqual(packageRecord.fixture, fixture);
   assert.ok(Object.isFrozen(packageRecord));
   assert.ok(Object.isFrozen(packageRecord.fixture.phases));
-  assert.throws(() => createEvolutionPhase7Package(), /only fixture/);
+  assert.throws(() => createPlusPhase7Package(), /only fixture/);
 });
 
-test("Evolution Phase 7 rehearsal is blocked and production NO-GO", () => {
+test("Plus Phase 7 rehearsal is blocked and production NO-GO", () => {
   const packageRecord = record();
   assert.equal(packageRecord.phase, 7);
   assert.equal(packageRecord.rehearsalOnly, true);
@@ -43,13 +43,13 @@ test("Evolution Phase 7 rehearsal is blocked and production NO-GO", () => {
   );
   assert.equal(packageRecord.rollbackKillSwitchRehearsal.blocked, true);
   assert.equal(packageRecord.rollbackKillSwitchRehearsal.result, "blocked-no-go");
-  assert.deepEqual(validateEvolutionPhase7Package(packageRecord), {
+  assert.deepEqual(validatePlusPhase7Package(packageRecord), {
     valid: true,
     reason: null,
   });
 });
 
-test("Evolution Phase 7 has zero promotion and zero real effects", () => {
+test("Plus Phase 7 has zero promotion and zero real effects", () => {
   const packageRecord = record();
   assert.equal(packageRecord.autoPromotionCount, 0);
   for (const phase of packageRecord.fixture.phases) {
@@ -72,27 +72,27 @@ test("Evolution Phase 7 has zero promotion and zero real effects", () => {
   });
 });
 
-test("Evolution Phase 7 rejects unsafe fixture or record claims", () => {
+test("Plus Phase 7 rejects unsafe fixture or record claims", () => {
   const fixture = createPhase7ReadinessFixtures();
-  assert.throws(() => createEvolutionPhase7Package({
+  assert.throws(() => createPlusPhase7Package({
     fixture: {
       ...fixture,
       autoPromotionCount: 1,
     },
   }), /NO-GO boundary/);
   const packageRecord = record();
-  assert.equal(validateEvolutionPhase7Package({
+  assert.equal(validatePlusPhase7Package({
     ...packageRecord,
     activation: true,
   }).valid, false);
-  assert.equal(validateEvolutionPhase7Package({
+  assert.equal(validatePlusPhase7Package({
     ...packageRecord,
     runtimeEffects: {
       ...packageRecord.runtimeEffects,
       signerCalls: 1,
     },
   }).valid, false);
-  assert.equal(validateEvolutionPhase7Package({
+  assert.equal(validatePlusPhase7Package({
     ...packageRecord,
     rollbackKillSwitchRehearsal: {
       ...packageRecord.rollbackKillSwitchRehearsal,
@@ -101,7 +101,7 @@ test("Evolution Phase 7 rejects unsafe fixture or record claims", () => {
   }).valid, false);
 });
 
-test("Evolution Phase 7 is documented without runtime wiring", async () => {
+test("Plus Phase 7 is documented without runtime wiring", async () => {
   const source = await readFile("src/phase7Readiness.mjs", "utf8");
   const evidence = await readFile("docs/phase-7-evidence.md", "utf8");
   const handoff = await readFile("docs/phase-7-readiness-package.md", "utf8");

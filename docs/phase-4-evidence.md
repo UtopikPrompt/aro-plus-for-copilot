@@ -1,10 +1,14 @@
-# Aro Evolution Phase 4 Evidence
+# Aro Plus Phase 4 Evidence
+
+> **Historical framing:** This is Plus-era evidence retained for
+> compatibility and audit. It does not establish Plus as the current
+> owner or authority of Aro Plus.
 
 **Status:** Candidate-only Phase 4 MCP and workspace-memory foundations complete.
 
 No MCP server, memory backend, network listener, live routing, external network
 execution, publication, or memory promotion was activated. The implementation
-remains in isolated Evolution modules.
+remains in isolated Plus modules.
 
 ## Production-readiness coverage
 
@@ -31,13 +35,13 @@ remains in isolated Evolution modules.
 ## Focused validation
 
 ```text
-node --test test/aro-evolution-contract.test.mjs test/releaseFoundation.test.mjs
+node --test test/aro-plus-contract.test.mjs test/releaseFoundation.test.mjs
 node --check src/mcpBroker.mjs
 node --check src/workspaceMemory.mjs
-node --check test/aro-evolution-contract.test.mjs
+node --check test/aro-plus-contract.test.mjs
 ```
 
 **Revision result:** The Phase 4 pattern run passed 3/3 tests:
-`node --test --test-name-pattern='Phase 4' test/aro-evolution-contract.test.mjs`.
-The strict canonical secret-ref regression passed. All three Evolution syntax
+`node --test --test-name-pattern='Phase 4' test/aro-plus-contract.test.mjs`.
+The strict canonical secret-ref regression passed. All three Plus syntax
 checks passed. No activation or external side effects occurred.

@@ -137,7 +137,7 @@ export function createWorkspaceMemory(input = {}) {
   const audit = [];
 
   function auditEntry(event, recordId, outcome = "success", envelope, evidence = {}) {
-    const actor = assertEnvelope(envelope, scope, "evolution-memory");
+    const actor = assertEnvelope(envelope, scope, "plus-memory");
     audit.push(Object.freeze({
       event,
       recordId,
@@ -169,7 +169,7 @@ export function createWorkspaceMemory(input = {}) {
   }
 
   function prune(requestScope, now = Date.now()) {
-    assertRequestEnvelope(requestScope, scope, "evolution-memory");
+    assertRequestEnvelope(requestScope, scope, "plus-memory");
     return pruneRecords(requestScope, now);
   }
 
@@ -181,7 +181,7 @@ export function createWorkspaceMemory(input = {}) {
       "tenantId", "workspaceId", "actorId", "actorRole", "requestId",
       "recordId", "consentRef", "provenanceRef", "content", "classification",
     ], "Memory record");
-    assertEnvelope(inputRecord, scope, "evolution-memory");
+    assertEnvelope(inputRecord, scope, "plus-memory");
     for (const field of ["recordId", "consentRef", "provenanceRef", "content"]) {
       if (field === "content") {
         if (typeof inputRecord.content !== "string" || inputRecord.content.length === 0) {
@@ -224,7 +224,7 @@ export function createWorkspaceMemory(input = {}) {
   }
 
   function retrieve(recordId, requestScope) {
-    assertRequestEnvelope(requestScope, scope, "evolution-memory");
+    assertRequestEnvelope(requestScope, scope, "plus-memory");
     if (!isNonEmptyString(recordId)) {
       throw new TypeError("Memory recordId is required");
     }
@@ -250,7 +250,7 @@ export function createWorkspaceMemory(input = {}) {
   }
 
   function remove(recordId, requestScope) {
-    assertRequestEnvelope(requestScope, scope, "evolution-memory");
+    assertRequestEnvelope(requestScope, scope, "plus-memory");
     if (!isNonEmptyString(recordId)) {
       throw new TypeError("Memory recordId is required");
     }
@@ -266,7 +266,7 @@ export function createWorkspaceMemory(input = {}) {
   }
 
   function invalidateCache(recordId, requestScope) {
-    assertRequestEnvelope(requestScope, scope, "evolution-memory");
+    assertRequestEnvelope(requestScope, scope, "plus-memory");
     if (!isNonEmptyString(recordId)) {
       throw new TypeError("Memory recordId is required");
     }
@@ -276,7 +276,7 @@ export function createWorkspaceMemory(input = {}) {
   }
 
   function exportForWorkspace(requestScope) {
-    assertRequestEnvelope(requestScope, scope, "evolution-memory");
+    assertRequestEnvelope(requestScope, scope, "plus-memory");
     pruneRecords(requestScope);
     auditEntry("memory.export", "workspace", "success", requestScope);
     return Object.freeze({
@@ -291,7 +291,7 @@ export function createWorkspaceMemory(input = {}) {
   }
 
   function withdraw(recordId, requestScope) {
-    assertRequestEnvelope(requestScope, scope, "evolution-memory");
+    assertRequestEnvelope(requestScope, scope, "plus-memory");
     if (!isNonEmptyString(recordId)) {
       throw new TypeError("Memory recordId is required");
     }
@@ -330,7 +330,7 @@ export function createWorkspaceMemory(input = {}) {
   }
 
   function endSession(requestScope) {
-    assertRequestEnvelope(requestScope, scope, "evolution-memory");
+    assertRequestEnvelope(requestScope, scope, "plus-memory");
     const removedRecords = [...records.values()].filter((record) =>
       record.state === "active").length;
     const removedCache = cache.size;

@@ -16,8 +16,8 @@ const scope = Object.freeze({
   tenantId: "tenant.alpha",
   workspaceId: "workspace.alpha",
   environmentId: "environment.alpha",
-  actorId: "evolution-producer-001",
-  actorRole: "evolution-producer",
+  actorId: "plus-producer-001",
+  actorRole: "plus-producer",
   requestId: "phase6-request-001",
 });
 
@@ -170,7 +170,7 @@ export function createPhase6ReleaseFixtures() {
     .update(canonicalJson(unsigned))
     .digest("hex");
   const signature = {
-    owner: "Aro Evolution",
+    owner: "Aro Plus",
     backend: "KMS/HSM",
     state: "signed",
     algorithm: "fixture-signature-v1",

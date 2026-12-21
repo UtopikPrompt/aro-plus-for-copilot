@@ -5,7 +5,7 @@ const PROVIDER_PROPOSAL_LIMIT = 5;
 const PROVIDER_SUPPORTED_MAJOR_VERSIONS = Object.freeze([1]);
 
 const PROVIDER_INFO = Object.freeze({
-  name: "aro-evolution-for-copilot",
+  name: "aro-plus-for-copilot",
   apiVersion: PROVIDER_API_VERSION,
   supportedMajorVersions: PROVIDER_SUPPORTED_MAJOR_VERSIONS,
   operationalState: "permanently-inactive",

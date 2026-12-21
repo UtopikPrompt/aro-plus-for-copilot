@@ -31,8 +31,8 @@ function validateP0ProposalBinding(candidate) {
       throw new TypeError(`Proposal.${field} is required`);
     }
   }
-  if (candidate.actorRole !== "evolution-producer" || candidate.source !== "evolution") {
-    throw new TypeError("Proposal is not Evolution-owned");
+  if (candidate.actorRole !== "plus-producer" || candidate.source !== "plus") {
+    throw new TypeError("Proposal is not Plus-owned");
   }
   if (!/^audit:/.test(candidate.diffRef)
       || !Array.isArray(candidate.evidenceRefs)
@@ -65,7 +65,7 @@ function createShellState() {
       baselinePreserved: true,
     }),
     governance: Object.freeze({
-      proposalOwner: "Aro Evolution",
+      proposalOwner: "Aro Plus",
       activationOwner: "Aro Management",
       routingOwner: "Aro Management",
       writes: false,

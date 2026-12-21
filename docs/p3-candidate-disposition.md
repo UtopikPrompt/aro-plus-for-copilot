@@ -1,6 +1,11 @@
 # P3 Candidate Disposition Evidence
 
-Evolution produces candidate disposition records only. It does not activate,
+> **Historical framing:** This P3 document records Plus-era candidate
+> dispositions retained for compatibility and evidence. Aro Plus is now the
+> active standalone adaptive harness; this historical evidence does not grant
+> Plus current ownership or authority.
+
+Plus produces candidate disposition records only. It does not activate,
 execute, publish, route, restore, train, sign through a network, or otherwise
 mutate a live system.
 
@@ -8,7 +13,7 @@ mutate a live system.
 
 `createCandidateDisposition(input)` creates one immutable, checksum-bound
 `eligible` record. A record must name contract version `1.0.0`, the canonical
-tenant/workspace/environment scope, Evolution producer actor and request
+tenant/workspace/environment scope, Plus producer actor and request
 identity, release ID and its payload and bundle checksums, and the previous
 snapshot identity, content checksum, and lineage checksum. Every appended
 decision requires an immutable audit decision reference, rationale, and
@@ -43,7 +48,7 @@ Every disposition record fixes:
 ```
 
 The disposition vocabulary does not contain activation, execution, rollback, or
-recovery authority. Evolution only produces append-only candidate evidence for
+recovery authority. Plus only produces append-only candidate evidence for
 an independently governed Management decision. No runtime caller, command,
 package, extension, signer, network, storage, MCP, training, or execution path
 is added by this contract.

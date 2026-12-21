@@ -9,9 +9,9 @@ const manifest = JSON.parse(await readFile("package.json", "utf8"));
 const vscodeIgnore = await readFile(".vscodeignore", "utf8");
 
 test("package manifest exposes a CommonJS 0.1.0 extension shell", () => {
-  assert.equal(manifest.name, "aro-evolution-for-copilot");
+  assert.equal(manifest.name, "aro-plus-for-copilot");
   assert.equal(manifest.version, "0.1.0");
-  assert.equal(manifest.repository.url, "https://github.com/UtopikPrompt/aro-evolution-for-copilot.git");
+  assert.equal(manifest.repository.url, "https://github.com/UtopikPrompt/aro-plus-for-copilot.git");
   assert.equal(manifest.main, "./src/extension.js");
   assert.equal(manifest.type, undefined);
   assert.equal(manifest.scripts.test, "node --test test/*.test.mjs");
@@ -19,13 +19,13 @@ test("package manifest exposes a CommonJS 0.1.0 extension shell", () => {
 
 test("manifest contributes exactly three P1 and four P2 read-only commands", () => {
   assert.deepEqual(manifest.contributes.commands.map(({ command }) => command), [
-    "aro-evolution.showStatus",
-    "aro-evolution.inspectProposals",
-    "aro-evolution.runHealthCheck",
-    "aro-evolution.validateCommandBoundary",
-    "aro-evolution.validateCompatibility",
-    "aro-evolution.inspectProposalReadiness",
-    "aro-evolution.inspectFailureDisposition",
+    "aro-plus.showStatus",
+    "aro-plus.inspectProposals",
+    "aro-plus.runHealthCheck",
+    "aro-plus.validateCommandBoundary",
+    "aro-plus.validateCompatibility",
+    "aro-plus.inspectProposalReadiness",
+    "aro-plus.inspectFailureDisposition",
   ]);
   assert.ok(manifest.contributes.commands.every(({ title }) => /Show|Inspect|Run|Validate/.test(title)));
   assert.deepEqual(

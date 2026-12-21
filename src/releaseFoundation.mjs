@@ -124,7 +124,7 @@ function rejectSecrets(value, field = "record") {
   }
 }
 
-function scope(input, role = "evolution-producer") {
+function scope(input, role = "plus-producer") {
   if (!isRecord(input)) throw new TypeError("Release foundation input is required");
   assertCanonicalScope(input, "Release foundation", { requestIdentity: true });
   const fields = [
@@ -197,7 +197,7 @@ function assertCandidateDisposition(record) {
         && entry.sequence === index
         && CANDIDATE_DISPOSITIONS.includes(entry.state)
         && entry.disposition === entry.state
-        && entry.actorRole === "evolution-producer"
+        && entry.actorRole === "plus-producer"
         && entry.previousState === (index === 0 ? null : record.records[index - 1].state))
       || record.records[0].state !== "eligible"
       || record.records.at(-1).state !== record.state
@@ -361,17 +361,17 @@ export function createSignedReleaseBundle(input = {}) {
   }
   release.payloadDigest = digest(release);
   const signature = isRecord(input.signature) ? input.signature : {};
-  if (signature.owner !== "Aro Evolution" || signature.backend !== "KMS/HSM" ||
+  if (signature.owner !== "Aro Plus" || signature.backend !== "KMS/HSM" ||
       signature.state !== "signed" || signature.trustMaxDays !== TRUST_MAX_DAYS ||
       signature.revalidationDays !== REVALIDATION_DAYS ||
       signature.revocationRequired !== true) {
-    throw new TypeError("Release requires Evolution KMS/HSM signature policy evidence");
+    throw new TypeError("Release requires Plus KMS/HSM signature policy evidence");
   }
   if (signature.payloadDigest !== release.payloadDigest) {
     throw new TypeError("Signature payloadDigest does not bind the release payload");
   }
   release.signature = {
-    owner: "Aro Evolution",
+    owner: "Aro Plus",
     backend: "KMS/HSM",
     state: "signed",
     algorithm: text(signature.algorithm, "signature.algorithm"),
@@ -441,7 +441,7 @@ export function createSnapshotLineage(input = {}) {
       checksum: text(previous.checksum, "previousSnapshot.checksum"),
     },
     lineage,
-    createdBy: "Aro Evolution",
+    createdBy: "Aro Plus",
     restoreOwner: "Aro Management",
     state: "checksum_verified",
     liveMutation: false,

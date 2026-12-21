@@ -2,7 +2,7 @@
   "version": "0.2.0",
   "configurations": [
     {
-      "name": "Evolution: Extension Host",
+      "name": "Plus: Extension Host",
       "type": "extensionHost",
       "request": "launch",
       "args": [
@@ -13,7 +13,7 @@
       ]
     },
     {
-      "name": "Evolution: Focused Test",
+      "name": "Plus: Focused Test",
       "type": "pwa-node",
       "request": "launch",
       "cwd": "${workspaceFolder}",

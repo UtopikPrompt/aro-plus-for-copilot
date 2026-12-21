@@ -25,7 +25,7 @@ const call = {
   tenantId: "tenant-a",
   workspaceId: "workspace-a",
   actorId: "actor-001",
-  actorRole: "evolution-mcp",
+  actorRole: "plus-mcp",
   requestId: "request-001",
   serverId: "tool-server",
   toolName: "inspect",

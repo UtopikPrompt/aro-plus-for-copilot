@@ -9,11 +9,11 @@ const proposal = (proposalId, overrides = {}) => ({
   tenantId: "tenant-1",
   workspaceId: "workspace-1",
   environmentId: "development",
-  actorId: "evolution-1",
-  actorRole: "evolution-producer",
+  actorId: "plus-1",
+  actorRole: "plus-producer",
   requestId: `request-${proposalId}`,
   proposalId,
-  source: "evolution",
+  source: "plus",
   state: "draft",
   diffRef: "audit://diff/1",
   evidenceRefs: ["audit://evidence/1"],
@@ -75,21 +75,21 @@ test("extension registers exactly seven read-only commands", () => {
   };
   const activation = extension.activate(context, api);
   assert.deepEqual([...handlers.keys()], [
-    "aro-evolution.showStatus",
-    "aro-evolution.inspectProposals",
-    "aro-evolution.runHealthCheck",
-    "aro-evolution.validateCommandBoundary",
-    "aro-evolution.validateCompatibility",
-    "aro-evolution.inspectProposalReadiness",
-    "aro-evolution.inspectFailureDisposition",
+    "aro-plus.showStatus",
+    "aro-plus.inspectProposals",
+    "aro-plus.runHealthCheck",
+    "aro-plus.validateCommandBoundary",
+    "aro-plus.validateCompatibility",
+    "aro-plus.inspectProposalReadiness",
+    "aro-plus.inspectFailureDisposition",
   ]);
   assert.equal(context.subscriptions.length, 7);
   assert.equal(activation.apiVersion, "1.0.0");
   assert.ok(Object.isFrozen(activation));
   assert.equal(activation.getProviderInfo().operationalState, "permanently-inactive");
-  assert.equal(handlers.get("aro-evolution.showStatus")().operationalActivation, false);
-  assert.equal(handlers.get("aro-evolution.runHealthCheck")().proposalMutation, false);
-  assert.equal(handlers.get("aro-evolution.validateCompatibility")({}).code, "BOUNDARY_DISABLED");
+  assert.equal(handlers.get("aro-plus.showStatus")().operationalActivation, false);
+  assert.equal(handlers.get("aro-plus.runHealthCheck")().proposalMutation, false);
+  assert.equal(handlers.get("aro-plus.validateCompatibility")({}).code, "BOUNDARY_DISABLED");
 });
 
 test("inspect command returns safe no-data information when no array is supplied", async () => {
@@ -104,7 +104,7 @@ test("inspect command returns safe no-data information when no array is supplied
     },
   };
   extension.activate(context, api);
-  const inspect = handlers.get("aro-evolution.inspectProposals");
+  const inspect = handlers.get("aro-plus.inspectProposals");
   assert.doesNotThrow(() => inspect());
   assert.deepEqual(inspect(), { status: "NO_DATA", proposals: [] });
   assert.deepEqual(inspect("not-an-array"), { status: "NO_DATA", proposals: [] });

@@ -7,8 +7,8 @@ const { createShellState } = require("./shellState");
 const P0_GOVERNANCE_BINDINGS = Object.freeze([
   "src/governanceContracts.mjs",
   "src/proposalRecords.mjs",
-  "docs/aro-evolution-authority-contract.md",
-  "docs/aro-evolution-integration-contract.md",
+  "docs/aro-plus-authority-contract.md",
+  "docs/aro-plus-integration-contract.md",
   "src/commandBoundary.js",
   "docs/p2-command-boundary.md",
 ]);

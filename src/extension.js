@@ -19,12 +19,12 @@ function activate(context, api = require("vscode")) {
     return providerApi.listProposals(proposals);
   };
   const p1Registrations = [
-    api.commands.registerCommand("aro-evolution.showStatus", () => createShellState()),
-    api.commands.registerCommand("aro-evolution.inspectProposals", inspectProviderProposals),
-    api.commands.registerCommand("aro-evolution.runHealthCheck", () => createShellAudit()),
+    api.commands.registerCommand("aro-plus.showStatus", () => createShellState()),
+    api.commands.registerCommand("aro-plus.inspectProposals", inspectProviderProposals),
+    api.commands.registerCommand("aro-plus.runHealthCheck", () => createShellAudit()),
   ];
   const p2Registrations = COMMAND_NAMES.map((command) => {
-    const commandId = `aro-evolution.${command}`;
+    const commandId = `aro-plus.${command}`;
     return api.commands.registerCommand(commandId, (envelope) => boundary.validate(command, envelope));
   });
   const registrations = [

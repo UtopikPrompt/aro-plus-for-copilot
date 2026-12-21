@@ -1,5 +1,9 @@
 # Phase 1 Completion Evidence
 
+> **Historical framing:** This is Plus-era evidence retained for
+> compatibility and audit. It does not establish Plus as the current
+> owner or authority of Aro Plus.
+
 **Status:** GO for Phase 1 contract completion; activation remains NO-GO.
 
 ## Repository state
@@ -20,21 +24,21 @@ Final bounded status and diff evidence:
 ```text
 git status --short --branch
 ## feature/phase-1-authority-contracts...origin/feature/phase-1-authority-contracts
- M docs/aro-evolution-authority-contract.md
- M docs/aro-evolution-core-contracts.md
- M docs/aro-evolution-failure-compatibility.md
- M docs/aro-evolution-integration-contract.md
- M test/aro-evolution-contract.test.mjs
+ M docs/aro-plus-authority-contract.md
+ M docs/aro-plus-core-contracts.md
+ M docs/aro-plus-failure-compatibility.md
+ M docs/aro-plus-integration-contract.md
+ M test/aro-plus-contract.test.mjs
 ?? docs/phase-1-evidence.md
 ```
 
 ```text
 git diff --name-only
-docs/aro-evolution-authority-contract.md
-docs/aro-evolution-core-contracts.md
-docs/aro-evolution-failure-compatibility.md
-docs/aro-evolution-integration-contract.md
-test/aro-evolution-contract.test.mjs
+docs/aro-plus-authority-contract.md
+docs/aro-plus-core-contracts.md
+docs/aro-plus-failure-compatibility.md
+docs/aro-plus-integration-contract.md
+test/aro-plus-contract.test.mjs
 ```
 
 The untracked file is the Phase 1 evidence artifact above.
@@ -47,21 +51,21 @@ The record states `identityProofStatus: "not-provided"` and
 
 ## Changed files
 
-- `docs/aro-evolution-authority-contract.md`
-- `docs/aro-evolution-core-contracts.md`
-- `docs/aro-evolution-failure-compatibility.md`
-- `docs/aro-evolution-integration-contract.md`
-- `test/aro-evolution-contract.test.mjs`
+- `docs/aro-plus-authority-contract.md`
+- `docs/aro-plus-core-contracts.md`
+- `docs/aro-plus-failure-compatibility.md`
+- `docs/aro-plus-integration-contract.md`
+- `test/aro-plus-contract.test.mjs`
 - `docs/phase-1-evidence.md`
 
 ## Validation
 
-- `node --test test/aro-evolution-contract.test.mjs`
+- `node --test test/aro-plus-contract.test.mjs`
   - PASS: 16 tests, 0 failures.
 - `node --test test/*.test.mjs`
   - PASS: 22 tests, 0 failures.
 - Cross-repository core-contract byte parity:
-  - Command: `cmp -s /home/user/sources/github.com/UtopikPrompt/aro-mgmt-for-copilot/docs/aro-evolution-core-contracts.md /home/user/sources/github.com/UtopikPrompt/aro-evolution-for-copilot/docs/aro-evolution-core-contracts.md`
+  - Command: `cmp -s /home/user/sources/github.com/UtopikPrompt/aro-mgmt-for-copilot/docs/aro-plus-core-contracts.md /home/user/sources/github.com/UtopikPrompt/aro-plus-for-copilot/docs/aro-plus-core-contracts.md`
   - Result: PASS; `cmp exit: 0`.
 - Authority, integration, failure, and core contract parity:
   - Command: `cmp -s` for all four corresponding documents.

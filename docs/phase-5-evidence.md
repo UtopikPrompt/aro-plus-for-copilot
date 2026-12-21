@@ -1,4 +1,8 @@
-# Aro Evolution Phase 5 Evidence
+# Aro Plus Phase 5 Evidence
+
+> **Historical framing:** This is Plus-era evidence retained for
+> compatibility and audit. It does not establish Plus as the current
+> owner or authority of Aro Plus.
 
 **Status:** Candidate-only Phase 5 knowledge and fine-tuning foundations complete.
 
@@ -9,7 +13,7 @@ occurred.
 ## Production-readiness coverage
 
 - Knowledge exchange requires explicit opt-in, exact tenant/workspace scope,
-  tenant allowlisting, audit provenance, `evolution-knowledge` actor identity,
+  tenant allowlisting, audit provenance, `plus-knowledge` actor identity,
   correlated request identity, and an immutable allowlist reference.
 - Secret-bearing and operational knowledge content fails closed.
 - PII and identifier-bearing text is redacted; records exclude raw source
@@ -31,8 +35,8 @@ occurred.
 ## Focused validation
 
 ```text
-node --test --test-name-pattern='Phase 5' test/aro-evolution-contract.test.mjs
+node --test --test-name-pattern='Phase 5' test/aro-plus-contract.test.mjs
 node --check src/sanitizedKnowledgeExchange.mjs
 node --check src/fineTuningCandidates.mjs
-node --check test/aro-evolution-contract.test.mjs
+node --check test/aro-plus-contract.test.mjs
 ```

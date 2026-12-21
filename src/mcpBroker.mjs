@@ -70,7 +70,7 @@ function assertCallEnvelope(call, scope) {
   if (call.tenantId !== scope.tenantId || call.workspaceId !== scope.workspaceId) {
     throw new TypeError("MCP call scope mismatch");
   }
-  if (call.actorRole !== "evolution-mcp") {
+  if (call.actorRole !== "plus-mcp") {
     throw new TypeError("Unsupported MCP call actor role");
   }
   return call;

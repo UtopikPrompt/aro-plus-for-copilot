@@ -1,13 +1,13 @@
 {
-  "name": "aro-evolution-for-copilot",
-  "displayName": "Aro Evolution for Copilot",
-  "description": "Read-only, permanently inactive extension shell for Aro Evolution governance inspection.",
+  "name": "aro-plus-for-copilot",
+  "displayName": "Aro Plus for Copilot",
+  "description": "Read-only, permanently inactive extension shell for Aro Plus governance inspection.",
   "version": "0.1.0",
   "private": true,
   "publisher": "UtopikPrompt",
   "repository": {
     "type": "git",
-    "url": "https://github.com/UtopikPrompt/aro-evolution-for-copilot.git"
+    "url": "https://github.com/UtopikPrompt/aro-plus-for-copilot.git"
   },
   "license": "UNLICENSED",
   "engines": {
@@ -19,50 +19,50 @@
   "main": "./src/extension.js",
   "activationEvents": [
     "onStartupFinished",
-    "onCommand:aro-evolution.showStatus",
-    "onCommand:aro-evolution.inspectProposals",
-    "onCommand:aro-evolution.runHealthCheck",
-    "onCommand:aro-evolution.validateCommandBoundary",
-    "onCommand:aro-evolution.validateCompatibility",
-    "onCommand:aro-evolution.inspectProposalReadiness",
-    "onCommand:aro-evolution.inspectFailureDisposition"
+    "onCommand:aro-plus.showStatus",
+    "onCommand:aro-plus.inspectProposals",
+    "onCommand:aro-plus.runHealthCheck",
+    "onCommand:aro-plus.validateCommandBoundary",
+    "onCommand:aro-plus.validateCompatibility",
+    "onCommand:aro-plus.inspectProposalReadiness",
+    "onCommand:aro-plus.inspectFailureDisposition"
   ],
   "contributes": {
     "commands": [
       {
-        "command": "aro-evolution.showStatus",
-        "title": "Aro Evolution: Show Status"
+        "command": "aro-plus.showStatus",
+        "title": "Aro Plus: Show Status"
       },
       {
-        "command": "aro-evolution.inspectProposals",
-        "title": "Aro Evolution: Inspect Proposals"
+        "command": "aro-plus.inspectProposals",
+        "title": "Aro Plus: Inspect Proposals"
       },
       {
-        "command": "aro-evolution.runHealthCheck",
-        "title": "Aro Evolution: Run Health Check"
+        "command": "aro-plus.runHealthCheck",
+        "title": "Aro Plus: Run Health Check"
       },
       {
-        "command": "aro-evolution.validateCommandBoundary",
-        "title": "Aro Evolution: Validate Command Boundary"
+        "command": "aro-plus.validateCommandBoundary",
+        "title": "Aro Plus: Validate Command Boundary"
       },
       {
-        "command": "aro-evolution.validateCompatibility",
-        "title": "Aro Evolution: Validate Compatibility"
+        "command": "aro-plus.validateCompatibility",
+        "title": "Aro Plus: Validate Compatibility"
       },
       {
-        "command": "aro-evolution.inspectProposalReadiness",
-        "title": "Aro Evolution: Inspect Proposal Readiness"
+        "command": "aro-plus.inspectProposalReadiness",
+        "title": "Aro Plus: Inspect Proposal Readiness"
       },
       {
-        "command": "aro-evolution.inspectFailureDisposition",
-        "title": "Aro Evolution: Inspect Failure Disposition"
+        "command": "aro-plus.inspectFailureDisposition",
+        "title": "Aro Plus: Inspect Failure Disposition"
       }
     ]
   },
   "scripts": {
     "test": "node --test test/*.test.mjs",
     "lint": "node scripts/validate.mjs",
-    "package": "vsce package --out aro-evolution-for-copilot-0.1.0.vsix"
+    "package": "vsce package --out aro-plus-for-copilot-0.1.0.vsix"
   },
   "devDependencies": {
     "@vscode/vsce": "3.6.2"

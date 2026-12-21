@@ -31,9 +31,9 @@ export const PROPOSAL_MIGRATION_RECORD = Object.freeze({
   removedAutomaticProposalPromotion: true,
   removedDirectMutation: true,
   removedCompatibilityFallback: true,
-  approvalOwner: "Aro Evolution",
+  approvalOwner: "Aro Plus",
   approvalAuthority: "external-human",
-  proposalOwner: "Aro Evolution",
+  proposalOwner: "Aro Plus",
   activationOwner: "Aro Management",
   humanApprovalRequired: true,
   activationApprovalRequired: true,
@@ -74,7 +74,7 @@ function assertTransitionAuthority(record, nextState, context) {
   const actor = assertActorContext(record, context);
   const requiredRole = nextState === "approved"
     ? "human-approver"
-    : "evolution-producer";
+    : "plus-producer";
   if (actor.actorRole !== requiredRole) {
     throw new TypeError(`Proposal transition to ${nextState} requires ${requiredRole}`);
   }
@@ -104,8 +104,8 @@ export function validateProposalRecord(record) {
   if (!PROPOSAL_STATES.includes(record.state)) {
     throw new TypeError(`Unsupported proposal state: ${record.state}`);
   }
-  if (record.actorRole !== "evolution-producer") {
-    throw new TypeError("Only Evolution may create proposals");
+  if (record.actorRole !== "plus-producer") {
+    throw new TypeError("Only Plus may create proposals");
   }
   if (!isNonEmptyString(record.diffRef) || !/^audit:/.test(record.diffRef)) {
     throw new TypeError("Proposal.diffRef must be an audit reference");
@@ -120,8 +120,8 @@ export function validateProposalRecord(record) {
   if (!isNonEmptyString(record.expiresAt)) {
     throw new TypeError("Proposal.expiresAt is required");
   }
-  if (record.source !== "evolution") {
-    throw new TypeError("Proposal.source must be evolution");
+  if (record.source !== "plus") {
+    throw new TypeError("Proposal.source must be plus");
   }
   if (!/^[a-f0-9]{64}$/i.test(record.proposalDigest)) {
     throw new TypeError("Proposal.proposalDigest must be a SHA-256 digest");
@@ -139,8 +139,8 @@ export function createProposalRecord(input) {
   if (!input || typeof input !== "object") {
     throw new TypeError("Proposal input is required");
   }
-  if (input.actorRole !== "evolution-producer") {
-    throw new TypeError("Only Evolution may create proposals");
+  if (input.actorRole !== "plus-producer") {
+    throw new TypeError("Only Plus may create proposals");
   }
   if (!isNonEmptyString(input.actorId)) {
     throw new TypeError("Proposal.actorId is required");
@@ -151,10 +151,10 @@ export function createProposalRecord(input) {
     workspaceId: input.workspaceId,
     environmentId: input.environmentId,
     actorId: input.actorId,
-    actorRole: "evolution-producer",
+    actorRole: "plus-producer",
     requestId: input.requestId,
     proposalId: input.proposalId,
-    source: "evolution",
+    source: "plus",
     state: "draft",
     diffRef: input.diffRef,
     evidenceRefs: Array.isArray(input.evidenceRefs) ? [...input.evidenceRefs] : [],

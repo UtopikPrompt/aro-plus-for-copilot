@@ -9,13 +9,13 @@ assert.equal(manifest.main, "./src/extension.js");
 assert.equal(manifest.scripts.test, "node --test test/*.test.mjs");
 assert.equal(commands.length, 7);
 assert.deepEqual(commands.map(({ command }) => command), [
-  "aro-evolution.showStatus",
-  "aro-evolution.inspectProposals",
-  "aro-evolution.runHealthCheck",
-  "aro-evolution.validateCommandBoundary",
-  "aro-evolution.validateCompatibility",
-  "aro-evolution.inspectProposalReadiness",
-  "aro-evolution.inspectFailureDisposition",
+  "aro-plus.showStatus",
+  "aro-plus.inspectProposals",
+  "aro-plus.runHealthCheck",
+  "aro-plus.validateCommandBoundary",
+  "aro-plus.validateCompatibility",
+  "aro-plus.inspectProposalReadiness",
+  "aro-plus.inspectFailureDisposition",
 ]);
 assert.deepEqual(manifest.activationEvents, [
   "onStartupFinished",

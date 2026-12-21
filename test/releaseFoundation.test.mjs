@@ -77,8 +77,8 @@ test("candidate dispositions append immutable forward-only evidence", () => {
     tenantId: original.tenantId,
     workspaceId: original.workspaceId,
     environmentId: original.environmentId,
-    actorId: "evolution-producer-002",
-    actorRole: "evolution-producer",
+    actorId: "plus-producer-002",
+    actorRole: "plus-producer",
     requestId: "disposition-request-002",
     decisionRef: "audit://decision/candidate-release-001/rejected",
     rationale: "Candidate evidence does not satisfy the release gate.",
@@ -86,7 +86,7 @@ test("candidate dispositions append immutable forward-only evidence", () => {
   });
   const superseded = transitionCandidateDisposition(rejected, "superseded", {
     ...rejected,
-    actorId: "evolution-producer-003",
+    actorId: "plus-producer-003",
     requestId: "disposition-request-003",
     decisionRef: "audit://decision/candidate-release-001/superseded",
     rationale: "A later candidate replaced this release.",
@@ -94,7 +94,7 @@ test("candidate dispositions append immutable forward-only evidence", () => {
   });
   const withdrawn = transitionCandidateDisposition(superseded, "withdrawn", {
     ...superseded,
-    actorId: "evolution-producer-004",
+    actorId: "plus-producer-004",
     requestId: "disposition-request-004",
     decisionRef: "audit://decision/candidate-release-001/withdrawn",
     rationale: "The superseded candidate evidence is withdrawn.",
@@ -171,7 +171,7 @@ test("release state only supports non-activating terminal transitions", () => {
     workspaceId: fixtures.release.workspaceId,
     environmentId: fixtures.release.environmentId,
     actorId: fixtures.release.actorId,
-    actorRole: "evolution-producer",
+    actorRole: "plus-producer",
     requestId: "revocation-001",
   });
   assert.equal(revoked.state, "revoked");

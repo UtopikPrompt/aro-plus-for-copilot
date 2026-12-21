@@ -1,9 +1,14 @@
 # P2 Command Boundary
 
+> **Historical framing:** This P2 document describes an Plus-era command
+> boundary retained for compatibility and evidence. Aro Plus is now the active
+> standalone adaptive harness; this historical boundary does not grant
+> Plus current ownership or authority.
+
 ## Status and authority
 
 P2 is a default-disabled, version `1.0.0`, read-only command boundary. It is not
-operational activation. Aro Evolution remains permanently operationally
+operational activation. Aro Plus remains permanently operationally
 inactive, and Aro Management retains routing, dispatch, proposal approval,
 application, snapshot, release, and activation authority.
 
@@ -22,10 +27,10 @@ secret resolution. Activation-oriented targets return
 
 ## Commands
 
-- `aro-evolution.validateCommandBoundary`
-- `aro-evolution.validateCompatibility`
-- `aro-evolution.inspectProposalReadiness`
-- `aro-evolution.inspectFailureDisposition`
+- `aro-plus.validateCommandBoundary`
+- `aro-plus.validateCompatibility`
+- `aro-plus.inspectProposalReadiness`
+- `aro-plus.inspectFailureDisposition`
 
 Every command returns `mutation:false`, `activationAllowed:false`,
 `baselinePreserved:true`, and `identityVerified:false`. The commands do not

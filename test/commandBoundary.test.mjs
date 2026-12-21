@@ -77,7 +77,7 @@ test("unknown fields and all exact-boundary failures are rejected", () => {
   const cases = [
     [{ extra: true }, "INVALID_FIELDS"],
     [{ scope: { ...envelope().scope, extra: true } }, "INVALID_SCOPE"],
-    [{ actorRole: "evolution-producer" }, "INVALID_ACTOR_OR_REQUEST"],
+    [{ actorRole: "plus-producer" }, "INVALID_ACTOR_OR_REQUEST"],
     [{ evidence: { refs: ["not-audit"] } }, "INVALID_EVIDENCE"],
     [{ target: { ...envelope().target, workspaceId: "workspace-other" } }, "INVALID_TARGET"],
     [{ expiresAt: "2026-12-20T19:31:00.000Z" }, "INVALID_EXPIRY"],

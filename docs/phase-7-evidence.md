@@ -1,6 +1,10 @@
 # Phase 7 Controlled NO-GO Rehearsal Evidence
 
-**Repository:** `aro-evolution-for-copilot`
+> **Historical framing:** This is Plus-era evidence retained for
+> compatibility and audit. It does not establish Plus as the current
+> owner or authority of Aro Plus.
+
+**Repository:** `aro-plus-for-copilot`
 **Scope:** Pure fixture composition and validation for P0-P6.
 
 ## Overall decision

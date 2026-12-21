@@ -1,5 +1,9 @@
 # Phase 7 Controlled NO-GO Rehearsal
 
+> **Historical framing:** This readiness package records Plus-era
+> candidate evidence retained for compatibility and audit. It does not establish
+> Plus as the current owner or authority of Aro Plus.
+
 **Status:** Blocked fixture rehearsal; overall production decision **NO-GO**.
 
 Phase 7 composes one immutable fixture for each of P0 through P6. It does not
@@ -35,7 +39,7 @@ signer, package, or extension is involved.
 
 ## Ownership and handoff
 
-Evolution owns only fixture composition and validation of this bounded
+Plus owns only fixture composition and validation of this bounded
 rehearsal. P7 does not grant Management or any other authority an activation,
 publication, signing, rollback, training, memory-promotion, or MCP-activation
 capability.

@@ -84,7 +84,7 @@ export function createFineTuningCandidate(input = {}) {
   assertAuditRef(input.consentRef, "FineTuningCandidate.consentRef");
   assertAuditRef(input.baselineRef, "FineTuningCandidate.baselineRef");
   assertAuditRef(input.heldOutRef, "FineTuningCandidate.heldOutRef");
-  if (input.actorRole !== "evolution-fine-tuning") {
+  if (input.actorRole !== "plus-fine-tuning") {
     throw new TypeError("Unsupported fine-tuning candidate actor role");
   }
   if (!/^[a-f0-9]{64}$/i.test(input.datasetChecksum)) {
@@ -231,7 +231,7 @@ export function enforceFineTuningKillSwitch(candidate) {
       throw new TypeError(`FineTuningCandidate.${field} is required for kill switch`);
     }
   }
-  if (candidate.actorRole !== "evolution-fine-tuning") {
+  if (candidate.actorRole !== "plus-fine-tuning") {
     throw new TypeError("Unsupported fine-tuning candidate actor role");
   }
   return Object.freeze({

@@ -1,6 +1,8 @@
 README.md whitespace=cr-at-eol
-docs/aro-evolution-integration-contract.md whitespace=cr-at-eol
+docs/aro-plus-core-contracts.md whitespace=cr-at-eol
+docs/aro-plus-integration-contract.md whitespace=cr-at-eol
+docs/phase-6-evidence.md whitespace=cr-at-eol
 src/releaseFoundation.mjs whitespace=cr-at-eol
-test/aro-evolution-contract.test.mjs whitespace=cr-at-eol
+test/aro-plus-contract.test.mjs whitespace=cr-at-eol
 test/fixtures/phase6ReleaseFixtures.mjs whitespace=cr-at-eol
 test/releaseFoundation.test.mjs whitespace=cr-at-eol

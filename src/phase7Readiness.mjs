@@ -110,7 +110,7 @@ function validateP0P6Fixture(fixture) {
   return { valid: true, reason: null };
 }
 
-export function createEvolutionPhase7Package(input = {}) {
+export function createPlusPhase7Package(input = {}) {
   const fields = hasExactFields(input, ["fixture"]);
   if (!fields) throw new TypeError("Phase 7 create input must contain only fixture");
   const fixtureValidation = validateP0P6Fixture(input.fixture);
@@ -153,12 +153,12 @@ export function createEvolutionPhase7Package(input = {}) {
       activation: false,
     },
   };
-  const validation = validateEvolutionPhase7Package(packageBody);
+  const validation = validatePlusPhase7Package(packageBody);
   if (!validation.valid) throw new TypeError(validation.reason);
   return freezeDeep(packageBody);
 }
 
-export function validateEvolutionPhase7Package(record) {
+export function validatePlusPhase7Package(record) {
   if (!hasExactFields(record, [
     "contractVersion",
     "phase",
@@ -177,7 +177,7 @@ export function validateEvolutionPhase7Package(record) {
     "rollbackKillSwitchRehearsal",
     "runtimeEffects",
   ])) {
-    return { valid: false, reason: "Evolution Phase 7 record shape is invalid." };
+    return { valid: false, reason: "Plus Phase 7 record shape is invalid." };
   }
   const fixtureValidation = validateP0P6Fixture(record.fixture);
   if (!fixtureValidation.valid) return fixtureValidation;
@@ -240,7 +240,7 @@ export function validateEvolutionPhase7Package(record) {
       || effects.executionRequested !== false
       || effects.liveMutation !== false
       || effects.activation !== false) {
-    return { valid: false, reason: "Evolution Phase 7 record is not a controlled NO-GO rehearsal." };
+    return { valid: false, reason: "Plus Phase 7 record is not a controlled NO-GO rehearsal." };
   }
   return { valid: true, reason: null };
 }

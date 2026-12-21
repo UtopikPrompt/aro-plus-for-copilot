@@ -1,14 +1,14 @@
-# Aro Evolution for Copilot
+# Aro Plus for Copilot
 
-Aro Evolution is the governed evolution repository for proposals, candidate
-releases, future MCP/memory services, knowledge exchange, fine-tuning
-candidates, and reversible activation evidence. Aro Management retains live
-routing, dispatch, Judge, approval, activation, and rollback authority.
+Aro Plus is the active standalone adaptive Copilot harness. Plus-era
+names, proposal/release contracts, and evidence files are retained only as
+historical compatibility and audit material; they do not define Plus as
+the current owner or authority of Plus.
 
 **Status:** Phase 1 contracts are complete. Phase 3 adds governed proposal
 records and explicit state transitions only; it does not implement MCP, memory,
 fine-tuning, activation, publication, live mutation, or proposal application.
-Proposal records remain non-authoritative and Evolution never dispatches workers
+Proposal records remain non-authoritative and Plus never dispatches workers
 or changes live routing.
 
 **Phase 4 status:** Isolated MCP and workspace-memory foundations are
@@ -25,7 +25,7 @@ deploy, or mutate live routing.
 
 **Phase 6 status:** Immutable release, snapshot lineage, canary, telemetry,
 drift, revalidation, and kill-switch candidate foundations are implemented.
-Evolution never signs with live key material, activates routing, publishes,
+Plus never signs with live key material, activates routing, publishes,
 deploys, or rolls back production state. Management owns activation and
 restoration authority; cryptographic verification remains injectable and
 candidate-only.
@@ -47,7 +47,7 @@ result. Proposal results are cloned, frozen, limited to five records, and
 whitelisted to `id`, `state`, and `risk`.
 
 Direct proposal-list helper calls reject malformed input. The
-`aro-evolution.inspectProposals` command converts a missing or non-array
+`aro-plus.inspectProposals` command converts a missing or non-array
 argument into a safe `NO_DATA` result. The provider performs no writes,
 external calls, extension-storage access, webview rendering, activation, or
 persistence and has no Aro Management dependency. Consumers must fail closed on
@@ -56,7 +56,7 @@ unsupported provider major versions.
 ## P1 extension shell
 
 P1 adds a CommonJS `0.1.0` VS Code inspection shell with exactly three read-only
-commands. VS Code command activation only registers the shell; Evolution
+commands. VS Code command activation only registers the shell; Plus
 remains permanently operationally inactive. Provider proposal inspection is
 bounded to five records, invalid direct-helper input is rejected, and no runtime
 integration with Aro Management, write, migration, repair, external call,
