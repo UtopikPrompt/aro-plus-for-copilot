@@ -18,6 +18,7 @@
   ],
   "main": "./src/extension.js",
   "activationEvents": [
+    "onStartupFinished",
     "onCommand:aro-evolution.showStatus",
     "onCommand:aro-evolution.inspectProposals",
     "onCommand:aro-evolution.runHealthCheck",

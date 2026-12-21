@@ -30,9 +30,12 @@ test("manifest contributes exactly three P1 and four P2 read-only commands", () 
   assert.ok(manifest.contributes.commands.every(({ title }) => /Show|Inspect|Run|Validate/.test(title)));
   assert.deepEqual(
     manifest.activationEvents,
-    manifest.contributes.commands.map(({ command }) => `onCommand:${command}`),
+    [
+      "onStartupFinished",
+      ...manifest.contributes.commands.map(({ command }) => `onCommand:${command}`),
+    ],
   );
-  assert.doesNotMatch(manifest.activationEvents.join("\n"), /onStartupFinished/);
+  assert.ok(manifest.activationEvents.includes("onStartupFinished"));
   assert.equal(manifest.extensionDependencies, undefined);
 });
 

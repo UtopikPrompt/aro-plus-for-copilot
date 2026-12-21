@@ -17,7 +17,10 @@ assert.deepEqual(commands.map(({ command }) => command), [
   "aro-evolution.inspectProposalReadiness",
   "aro-evolution.inspectFailureDisposition",
 ]);
-assert.deepEqual(manifest.activationEvents, commands.map(({ command }) => `onCommand:${command}`));
+assert.deepEqual(manifest.activationEvents, [
+  "onStartupFinished",
+  ...commands.map(({ command }) => `onCommand:${command}`),
+]);
 assert.ok(!manifest.dependencies || Object.keys(manifest.dependencies).length === 0);
 
 const extension = await readFile("src/extension.js", "utf8");
