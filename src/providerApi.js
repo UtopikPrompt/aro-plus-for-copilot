@@ -1,5 +1,9 @@
 "use strict";
 
+const crypto = require("node:crypto");
+const { createShellAudit } = require("./shellAudit");
+const { createShellState } = require("./shellState");
+
 const PROVIDER_API_VERSION = "1.0.0";
 const PROVIDER_PROPOSAL_LIMIT = 5;
 const PROVIDER_SUPPORTED_MAJOR_VERSIONS = Object.freeze([1]);
@@ -69,11 +73,65 @@ function listProposals(proposals) {
 }
 
 function createProviderApi() {
+  const proposals = new Map();
+
+  function createProposal(input) {
+    if (!input || typeof input !== "object" || Array.isArray(input)) {
+      throw new TypeError("Proposal input must be an object");
+    }
+    const requestedChange = typeof input.requestedChange === "string"
+      ? input.requestedChange.trim()
+      : "";
+    if (!requestedChange || requestedChange.length > 500) {
+      throw new TypeError("Proposal.requestedChange must contain 1-500 characters");
+    }
+    const risk = typeof input.risk === "string" ? input.risk : "";
+    if (!["low", "medium", "high"].includes(risk)) {
+      throw new TypeError("Proposal.risk must be low, medium, or high");
+    }
+    const evidence = typeof input.evidence === "string"
+      ? input.evidence.trim()
+      : "";
+    if (evidence.length > 1000) {
+      throw new TypeError("Proposal.evidence must contain at most 1000 characters");
+    }
+    const proposalId = `proposal-${crypto.randomUUID()}`;
+    const record = Object.freeze({
+      proposalId,
+      state: "draft",
+      risk,
+      requestedChange,
+      evidence,
+      tenantId: typeof input.tenantId === "string" && input.tenantId.trim()
+        ? input.tenantId.trim()
+        : "tenant.local",
+      workspaceId: typeof input.workspaceId === "string" && input.workspaceId.trim()
+        ? input.workspaceId.trim()
+        : "workspace.current",
+      environmentId: typeof input.environmentId === "string" && input.environmentId.trim()
+        ? input.environmentId.trim()
+        : "environment.development-host",
+      createdAt: new Date().toISOString(),
+    });
+    proposals.set(proposalId, record);
+    return normalizeProposal(record);
+  }
+
+  function listProviderProposals(input) {
+    if (arguments.length === 0 || input === undefined) {
+      return listProposals([...proposals.values()]);
+    }
+    return listProposals(input);
+  }
+
   return Object.freeze({
     apiVersion: PROVIDER_API_VERSION,
     supportedMajorVersions: cloneAndFreeze(PROVIDER_SUPPORTED_MAJOR_VERSIONS),
     getProviderInfo: createProviderInfo,
-    listProposals,
+    getShellState: createShellState,
+    getShellAudit: createShellAudit,
+    listProposals: listProviderProposals,
+    createProposal,
   });
 }
 
@@ -84,6 +142,8 @@ module.exports = {
   PROVIDER_SUPPORTED_MAJOR_VERSIONS,
   cloneAndFreeze,
   createProviderApi,
+  getShellState: createShellState,
+  getShellAudit: createShellAudit,
   getProviderInfo: createProviderInfo,
   listProposals,
   normalizeProposal,

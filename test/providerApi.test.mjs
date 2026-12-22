@@ -36,6 +36,15 @@ test("provider info is frozen, cloned, and persistence-free", () => {
   assert.ok(Object.isFrozen(first.supportedMajorVersions));
 });
 
+test("provider API exposes real shell state and health read-only", () => {
+  const api = createProviderApi();
+  assert.equal(typeof api.getShellState, "function");
+  assert.equal(typeof api.getShellAudit, "function");
+  assert.equal(api.getShellState().operationalActivation, false);
+  assert.equal(api.getShellAudit().proposalMutation, false);
+  assert.equal(api.getShellAudit().persistence, "none");
+});
+
 test("proposal listing discriminates no data and ready snapshots", () => {
   const noData = listProposals([]);
   assert.equal(noData.status, "NO_DATA");
@@ -69,6 +78,28 @@ test("proposal listing rejects malformed direct input and caps at five", () => {
     risk: "low",
   }));
   assert.equal(listProposals(proposals).proposals.length, PROVIDER_PROPOSAL_LIMIT);
+});
+
+test("provider API creates and lists process-local draft proposals", () => {
+  const api = createProviderApi();
+  assert.equal(api.listProposals().status, "NO_DATA");
+  const created = api.createProposal({
+    requestedChange: "Add a real proposal source",
+    evidence: "src/plusIntegration.js currently passes an empty array",
+    risk: "high",
+  });
+  assert.match(created.id, /^proposal-/);
+  assert.equal(created.state, "draft");
+  assert.equal(created.risk, "high");
+  assert.deepEqual(api.listProposals(), {
+    status: "READY",
+    proposals: [{ id: created.id, state: "draft", risk: "high" }],
+  });
+  assert.throws(() => api.createProposal({
+    requestedChange: "",
+    evidence: "",
+    risk: "low",
+  }), /requestedChange/);
 });
 
 test("clone helper recursively freezes without retaining nested references", () => {

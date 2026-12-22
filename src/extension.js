@@ -22,6 +22,7 @@ function activate(context, api = require("vscode")) {
     api.commands.registerCommand("aro-plus.showStatus", () => createShellState()),
     api.commands.registerCommand("aro-plus.inspectProposals", inspectProviderProposals),
     api.commands.registerCommand("aro-plus.runHealthCheck", () => createShellAudit()),
+    api.commands.registerCommand("aro-plus.createProposal", (input) => providerApi.createProposal(input)),
   ];
   const p2Registrations = COMMAND_NAMES.map((command) => {
     const commandId = `aro-plus.${command}`;
